@@ -4,6 +4,23 @@ import XCTest
 
 final class Fix03Tests: XCTestCase {
     @MainActor
+    func testRefreshKeepsArchivedDaysAcrossAppRestarts() async throws {
+        let fixture = try HubFixture()
+        defer { fixture.cleanup() }
+        let oldDate = try XCTUnwrap(fixture.calendar.date(byAdding: .day, value: -240, to: fixture.now))
+        var day = DayMetrics(date: oldDate)
+        day.steps = 1234
+        XCTAssertTrue(SyncStore.save(.init(days: [day], updated: nil, source: "google",
+                                           accountID: fixture.google.accountID), to: fixture.cache))
+        let hub = fixture.makeHub()
+        _ = await hub.refresh()
+        let reopened = fixture.makeHub()
+        _ = await reopened.refresh()
+        let saved = try XCTUnwrap(SyncStore.load(from: fixture.cache))
+        XCTAssertEqual(saved.days.first { $0.civilDay == CivilDay(oldDate, in: fixture.calendar) }?.steps, 1234)
+    }
+
+    @MainActor
     func testConnectingImportsRealMeasurementsBeforeReturningFromEitherSource() async throws {
         for source in [DataSourceKind.google, .sample] {
             let fixture = try HubFixture()

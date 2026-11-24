@@ -4,7 +4,7 @@ import WidgetKit
 struct TodayHealthWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WidgetSnapshotStore.widgetKind, provider: TodayWidgetProvider()) { entry in
-            TodayWidgetView(snapshot: entry.snapshot)
+            TodayWidgetView(snapshot: entry.snapshot, date: entry.date)
         }
         .configurationDisplayName("Today")
         .description("Recovery, Strain und Sleep auf einen Blick.")
@@ -34,13 +34,14 @@ private struct TodayWidgetProvider: TimelineProvider {
             completion(Timeline(entries: [entry], policy: .after(entry.date.addingTimeInterval(15 * 60))))
             return
         }
-        // Der Stand bleibt sichtbar, bis der Tag endet. Erst dann folgt ein leerer Eintrag („–“).
-        let dayEnd = TodayWidgetEntry(date: snapshot.expiry(in: calendar), snapshot: nil)
-        completion(Timeline(entries: [entry, dayEnd], policy: .after(snapshot.nextReload(after: entry.date, calendar: calendar))))
+        let expiry = snapshot.expiry(in: calendar)
+        let rollover = expiry > entry.date ? [TodayWidgetEntry(date: expiry, snapshot: snapshot)] : []
+        completion(Timeline(entries: [entry] + rollover, policy: .after(entry.date.addingTimeInterval(30 * 60))))
     }
 
     private func currentEntry(at date: Date) -> TodayWidgetEntry {
-        TodayWidgetEntry(date: date, snapshot: WidgetSnapshotStore.shared.current(at: date))
+        let snapshot = WidgetSnapshotStore.shared.read().flatMap { $0.updatedAt <= date ? $0 : nil }
+        return TodayWidgetEntry(date: date, snapshot: snapshot)
     }
 
     /// Beispielwerte nur für die Widget-Galerie, nie für echte Anzeige.
@@ -54,6 +55,7 @@ private struct TodayWidgetView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     @Environment(\.showsWidgetContainerBackground) private var showsBackground
     let snapshot: WidgetSnapshot?
+    let date: Date
 
     private var style: WidgetStyle { WidgetStyle(renderingMode: renderingMode, showsBackground: showsBackground) }
     private var usesAppColors: Bool { style.usesAppColors }
@@ -72,35 +74,49 @@ private struct TodayWidgetView: View {
         case .accessoryInline:
             inline.containerBackground(for: .widget) { Color.clear }
         case .systemMedium:
-            medium.containerBackground(for: .widget) { style.background() }
+            overview(compact: false).containerBackground(for: .widget) { style.background() }
         default:
-            small.containerBackground(for: .widget) { style.background() }
+            overview(compact: true).containerBackground(for: .widget) { style.background() }
         }
     }
 
     // MARK: Home-Bildschirm
 
-    /// Klein: Recovery als große Zahl im feinen Ring, darunter Strain und Sleep als Zahlen.
-    private var small: some View {
-        VStack(spacing: 12) {
-            ring(recovery, line: 6, font: .widgetNumber(38))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            HStack(spacing: 0) {
-                stat(strain)
-                stat(sleep)
+    private var dateLabel: String? {
+        guard let snapshot else { return "Health öffnen" }
+        guard !snapshot.isCurrent(at: date) else { return nil }
+        return snapshot.updatedAt.formatted(.dateTime.day().month(.abbreviated))
+    }
+
+    private func overview(compact: Bool) -> some View {
+        VStack(spacing: 4) {
+            HStack(spacing: compact ? 4 : 12) {
+                column(strain, compact: compact)
+                labeledRing(recovery, line: compact ? 4 : 7, font: .widgetNumber(compact ? 23 : 34))
+                    .frame(minWidth: compact ? 46 : 76)
+                column(sleep, compact: compact)
             }
+            if let dateLabel { Text(dateLabel).font(.caption2).foregroundStyle(style.muted) }
         }
         .foregroundStyle(ink)
     }
 
-    /// Mittel: drei Ringe mit großer Zahl, Recovery etwas größer.
-    private var medium: some View {
-        HStack(spacing: 18) {
-            labeledRing(recovery, line: 7, font: .widgetNumber(36))
-            labeledRing(strain, line: 6, font: .widgetNumber(26)).frame(maxWidth: 92)
-            labeledRing(sleep, line: 6, font: .widgetNumber(26)).frame(maxWidth: 92)
+    private func column(_ metric: Metric, compact: Bool) -> some View {
+        VStack(spacing: 4) {
+            GeometryReader { geometry in
+                ZStack(alignment: .bottom) {
+                    Capsule().fill(style.track)
+                    if let value = metric.value {
+                        Capsule().fill(usesAppColors ? metric.tint : ink)
+                            .frame(height: geometry.size.height * CGFloat(value) / 100)
+                    }
+                }
+            }
+            .frame(width: compact ? 12 : 22, height: compact ? 35 : 54)
+            .accessibilityHidden(true)
+            stat(metric)
         }
-        .foregroundStyle(ink)
+        .frame(maxWidth: compact ? 38 : 72)
     }
 
     private func labeledRing(_ metric: Metric, line: CGFloat, font: Font) -> some View {
@@ -153,13 +169,15 @@ private struct TodayWidgetView: View {
     private var circular: some View {
         ZStack {
             AccessoryWidgetBackground()
-            ring(recovery, line: 5, font: .system(size: 17, weight: .bold, design: .rounded).monospacedDigit())
+            ring(snapshot?.isCurrent(at: date) == true ? recovery : Metric(name: "Recovery", short: "R", value: nil, tint: style.muted),
+                 line: 5, font: .system(size: 17, weight: .bold, design: .rounded).monospacedDigit())
                 .padding(4)
         }
     }
 
     private var rectangular: some View {
-        HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 2) {
+          HStack(spacing: 8) {
             ring(recovery, line: 5, font: .system(size: 17, weight: .bold, design: .rounded).monospacedDigit())
                 .frame(width: 52, height: 52)
             VStack(alignment: .leading, spacing: 2) {
@@ -167,6 +185,8 @@ private struct TodayWidgetView: View {
                 row(sleep)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+          }
+          if let dateLabel { Text(dateLabel).font(.caption2) }
         }
     }
 
@@ -184,7 +204,7 @@ private struct TodayWidgetView: View {
     }
 
     private var inline: some View {
-        Text(verbatim: [recovery, sleep, strain].map { "\($0.short) \($0.display)" }.joined(separator: " · "))
+        Text(verbatim: dateLabel ?? [recovery, sleep, strain].map { "\($0.short) \($0.display)" }.joined(separator: " · "))
             .accessibilityLabel([recovery, sleep, strain].map { "\($0.name): \($0.spoken)" }.joined(separator: ", "))
             .privacySensitive()
     }

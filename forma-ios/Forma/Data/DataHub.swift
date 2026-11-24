@@ -33,6 +33,7 @@ final class DataHub {
     }
 
     private var storedDays: [DayMetrics] = []
+    private var archivedDays: [CivilDay: DayMetrics] = [:]
     private var displayTimeZone: TimeZone?
     var longDays: [DayMetrics] {
         let calendar = calendar()
@@ -163,6 +164,13 @@ final class DataHub {
             if let zone = cached.dayTimeZone.flatMap(TimeZone.init(identifier:)) { legacyCalendar.timeZone = zone }
             storedDays = SyncStore.normalized(cached.days.map { $0.sanitized() }, today: calendar.startOfDay(for: now()),
                                               calendar: calendar, legacyCalendar: legacyCalendar)
+            let first = storedDays.first?.date ?? .distantPast
+            for day in cached.days where SyncStore.hasData(day) {
+                if let projected = day.sanitized().onCivilDay(in: calendar, legacyCalendar: legacyCalendar),
+                   projected.date < first, let key = projected.civilDay {
+                    archivedDays[key] = projected
+                }
+            }
             displayTimeZone = calendar.timeZone
             storedHours = Dictionary((cached.hours ?? []).map { ($0.start, $0) }, uniquingKeysWith: { _, newer in newer })
             historyThrough = cached.historyThroughDay ?? cached.historyThrough.map { CivilDay($0, in: legacyCalendar) }
@@ -175,7 +183,7 @@ final class DataHub {
             // F5-12: Eine gespeicherte Teilstörung ist beim Start veraltet; der nächste Abruf meldet sie neu.
             if cached.dayTimeZone == nil || cached.days.contains(where: { $0.civilDay == nil }) {
                 var migrated = cached
-                migrated.days = storedDays
+                migrated.days = archivedDays.values.sorted { $0.date < $1.date } + storedDays
                 migrated.updated = lastUpdate
                 migrated.historyThroughDay = historyThrough
                 migrated.historyGapDays = historyGaps.sorted()
@@ -311,6 +319,7 @@ final class DataHub {
         historyThrough = nil
         historyGaps = []
         storedHours = [:]
+        archivedDays = [:]
         if !isSample { storedDays = [] }
     }
 
@@ -440,11 +449,15 @@ final class DataHub {
             .filter { $0.latestMeasurementDay == today && calendar.isDate($0.checkedAt, inSameDayAs: currentTime) }
             .map(\.checkedAt).min()
         var snapshot: WidgetSnapshot?
-        if !isSample, accountID != nil, let checkedAt {
+        if !isSample, accountID != nil {
             let recent = days
             if let day = recent.last {
                 let dashboard = DashboardDay(day: day, history: dashboardHistory(recent: recent))
-                snapshot = WidgetBridge.snapshot(for: dashboard, checkedAt: checkedAt, calendar: calendar)
+                snapshot = WidgetBridge.snapshot(for: dashboard, checkedAt: checkedAt ?? currentTime, calendar: calendar)
+            }
+            // Bei einem verspäteten Morgenabruf bleibt der letzte Messstand beschriftet sichtbar.
+            if !invalidateTimeline, latestRecentCheck != nil {
+                snapshot = snapshot ?? WidgetSnapshotStore.shared.read()
             }
         }
         updateWidgetCopy(snapshot, invalidateTimeline: invalidateTimeline)
@@ -462,7 +475,11 @@ final class DataHub {
             updatedAt: current, calendar: calendar()))
         widgetDeletionPending = !saved && (snapshot == nil || widgetDeletionPending)
         // F5-12: Nur das Löschen ist für dich wichtig; ein verpasstes Update wird beim nächsten Abruf nachgeholt.
-        widgetCopyNote = saved || snapshot != nil ? nil : "Die Widget-Kopie konnte nicht gelöscht werden. Health versucht es erneut."
+        if accountID != nil && !isSample && WidgetSnapshotStore.shared.fileURL == nil {
+            widgetCopyNote = "Die App und die Widgets können auf diesem iPhone keinen gemeinsamen Speicher öffnen."
+        } else {
+            widgetCopyNote = saved || snapshot != nil ? nil : "Die Widget-Kopie konnte nicht gelöscht werden. Health versucht es erneut."
+        }
     }
 
     var person: PersonInfo {
@@ -602,6 +619,21 @@ final class DataHub {
         await syncAndNotify(background: true)
     }
 
+    func refreshOnOpen() async {
+        guard let checked = latestRecentCheck, !isSample else {
+            await syncAndNotify(background: false)
+            return
+        }
+        let calendar = calendar()
+        let current = now()
+        let morning = calendar.date(bySettingHour: 6, minute: 0, second: 0, of: current) ?? current
+        if !calendar.isDate(checked, inSameDayAs: current) || (current >= morning && checked < morning) {
+            await syncAndNotify(background: false)
+        } else {
+            startHistoryIfNeeded(generation: generation)
+        }
+    }
+
     @discardableResult
     func refresh() async -> RefreshResult {
         await syncAndNotify(background: false)
@@ -717,15 +749,25 @@ final class DataHub {
             let calendar = calendar()
             let today = calendar.startOfDay(for: now())
             guard let end = calendar.startOfDay(offsetBy: 1, from: today),
-                  let recent = calendar.startOfDay(offsetBy: -6, from: today),
+                  let recentLimit = calendar.startOfDay(offsetBy: -6, from: today),
                   let oldest = calendar.startOfDay(offsetBy: -179, from: today) else { return .unchanged }
+            let recent = latestRecentCheck
+                .flatMap { calendar.startOfDay(offsetBy: -1, from: min($0, today)) }
+                .map { max(recentLimit, $0) } ?? recentLimit
             let recentDay = CivilDay(recent, in: calendar)
-            let oldestDay = CivilDay(oldest, in: calendar)
             let summary = try await googleService.load(from: recent, until: end, calendar: calendar, includePulse: true)
             try checkRefresh(generation, account: account, today: today, calendar: calendar)
-            let lastCheckIsOld = latestRecentCheck.map { CivilDay($0, in: calendar) < recentDay } ?? false
-            let through = lastCheckIsOld ? recentDay : min(historyThrough ?? recentDay, recentDay)
-            let gaps: Set<CivilDay> = lastCheckIsOld ? [] : historyGaps.filter { $0 > oldestDay }
+            let through = min(historyThrough ?? recentDay, recentDay)
+            var gaps = historyGaps
+            if let checked = latestRecentCheck,
+               var upper = calendar.startOfDay(offsetBy: 1, from: checked), upper < recent {
+                upper = recent
+                while upper > checked && upper > oldest {
+                    gaps.insert(CivilDay(upper, in: calendar))
+                    guard let previous = calendar.startOfDay(offsetBy: -14, from: upper) else { break }
+                    upper = previous
+                }
+            }
             let result = merge(summary, account: account, today: today, calendar: calendar, from: recent, until: end,
                                through: through, gaps: gaps, updatesCurrent: true)
 
@@ -756,7 +798,7 @@ final class DataHub {
         guard historyTask == nil, let accountID, let historyThrough else { return }
         let calendar = calendar()
         let today = calendar.startOfDay(for: now())
-        guard let oldest = calendar.startOfDay(offsetBy: -179, from: today),
+        guard let oldest = calendar.date(from: DateComponents(year: 2007, month: 1, day: 1)),
               historyThrough > CivilDay(oldest, in: calendar) || !historyGaps.isEmpty else { return }
         historyTask = Task {
             defer { if self.generation == generation { historyTask = nil } }
@@ -774,7 +816,9 @@ final class DataHub {
     private func fillHistory(account: String, generation: Int, today: Date, oldest: Date,
                              calendar: Calendar) async throws {
         while let upper = historyThrough?.start(in: calendar), upper > oldest {
-            guard let start = calendar.startOfDay(offsetBy: -14, from: upper) else { return }
+            let recentBoundary = calendar.startOfDay(offsetBy: -179, from: today) ?? today
+            let count = upper > recentBoundary ? 14 : 90
+            guard let start = calendar.startOfDay(offsetBy: -count, from: upper) else { return }
             let lower = max(oldest, start)
             let imported = try await googleService.load(from: lower, until: upper, calendar: calendar, includePulse: false)
             try checkRefresh(generation, account: account, today: today, calendar: calendar)
@@ -785,7 +829,7 @@ final class DataHub {
             guard result.isFresh else { return }
         }
         guard let gap = historyGaps.max(), let upper = gap.start(in: calendar), upper > oldest,
-              let start = calendar.startOfDay(offsetBy: -14, from: upper) else { return }
+              let start = calendar.startOfDay(offsetBy: -90, from: upper) else { return }
         let lower = max(oldest, start)
         let imported = try await googleService.load(from: lower, until: upper, calendar: calendar, includePulse: false)
         try checkRefresh(generation, account: account, today: today, calendar: calendar)
@@ -870,7 +914,30 @@ final class DataHub {
                 freshness[series] = SeriesFreshness(checkedAt: checkTime, latestMeasurementDay: latest)
             }
         }
-        let snapshot = SyncStore.Snapshot(days: days, updated: updated, source: DataSourceKind.google.rawValue,
+        var archive = archivedDays
+        if let first = days.first?.date {
+            for day in current where SyncStore.hasData(day) {
+                if let projected = day.onCivilDay(in: calendar), projected.date < first, let key = projected.civilDay {
+                    archive[key] = projected
+                }
+            }
+            let archiveEnd = min(first, until)
+            if from < archiveEnd, !confirmed.isEmpty,
+               let count = calendar.dateComponents([.day], from: from, to: archiveEnd).day,
+               let last = calendar.startOfDay(offsetBy: -1, from: archiveEnd),
+               case .merged(let olderDays) = SyncStore.merge(
+                old: archive.values.filter { $0.date >= from && $0.date < archiveEnd },
+                new: new.filter { $0.date >= from && $0.date < archiveEnd },
+                failed: retained, confirmedEmpty: true, today: last, keepDays: count, calendar: calendar
+               ) {
+                for day in olderDays {
+                    guard let key = day.civilDay else { continue }
+                    archive[key] = SyncStore.hasData(day) ? day : nil
+                }
+            }
+        }
+        let snapshot = SyncStore.Snapshot(days: archive.values.sorted { $0.date < $1.date } + days,
+                                          updated: updated, source: DataSourceKind.google.rawValue,
                                           accountID: account, hours: Array(hours.values),
                                           historyThroughDay: through, historyGapDays: gaps.sorted(),
                                           dayTimeZone: calendar.timeZone.identifier, series: freshness,
@@ -884,6 +951,7 @@ final class DataHub {
         defer { publishWidgets() }
 
         storedDays = days
+        archivedDays = archive
         displayTimeZone = calendar.timeZone
         storedHours = hours
         historyThrough = through
@@ -936,9 +1004,8 @@ final class DataHub {
                 result[pulse.start] = hour
             }
         }
-        let cutoff = calendar.startOfDay(offsetBy: -179, from: today) ?? .distantPast
         let limit = calendar.startOfDay(offsetBy: 1, from: today) ?? .distantFuture
-        return result.filter { $0.key >= cutoff && $0.key < limit }
+        return result.filter { $0.key < limit }
     }
 
     private func partialNotice(_ failed: Set<MetricSeries>, pulseFailed: Bool, issue: GoogleHealthError? = nil) -> String {

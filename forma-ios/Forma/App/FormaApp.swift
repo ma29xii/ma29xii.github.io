@@ -94,7 +94,7 @@ struct RootView: View {
             .accessibilityIdentifier("tab.plus")
         }
         // Ruhige Leiste: bleibt stehen, Glas vom System, Auswahl hell statt farbig.
-        .tabBarMinimizeBehavior(.never)
+        .tabBarMinimizeBehavior(.onScrollDown)
         .animation(reduceMotion ? nil : .snappy(duration: 0.32, extraBounce: 0.06), value: app.showPlus)
         .plusFlow()
         .fullScreenCover(item: $shownWorkout) { workout in
@@ -138,7 +138,7 @@ struct RootView: View {
             }
             if !onboarded && !FormaApp.isUITest { showOnboarding = true }
             app.launchReady = !showOnboarding
-            await hub.syncAndNotify(background: false)
+            await hub.refreshOnOpen()
         }
         .onChange(of: showOnboarding) { _, shown in
             if !shown { app.launchReady = true }
@@ -163,7 +163,7 @@ struct RootView: View {
             if phase == .background && !app.isDemo { BackgroundRefresh.schedule() }
             if phase == .active {
                 WaterWidgetSync.sync(in: context, enabled: !app.isDemo)
-                Task { await hub.syncAndNotify(background: false) }
+                Task { await hub.refreshOnOpen() }
             }
         }
         // Ganz am Ende: Der Tracker liegt so auch in den hier gezeigten Sheets (Profil, Zusammenfassung) im Environment.
@@ -185,10 +185,12 @@ enum BackgroundRefresh {
     static let errorKey = "forma.refresh.error"
     static let attemptKey = "forma.refresh.attempt"
 
-    static func schedule(earliest: TimeInterval = 45 * 60) {
+    static func schedule() {
         guard !FormaApp.isUITest else { return }
         let request = BGAppRefreshTaskRequest(identifier: identifier)
-        let start = Date.now.addingTimeInterval(earliest)
+        let now = Date.now
+        guard let start = Calendar.autoupdatingCurrent.nextDate(after: now, matching: DateComponents(hour: 6),
+                                                                matchingPolicy: .nextTime) else { return }
         request.earliestBeginDate = start
         let defaults = UserDefaults.standard
         defaults.set(Date.now.timeIntervalSince1970, forKey: attemptKey)

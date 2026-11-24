@@ -16,7 +16,7 @@ struct FoodDayHero: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 92
+    @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 58
     @State private var revealed = FormaApp.isUITest
 
     private var show: Bool { revealed || reduceMotion }
@@ -26,10 +26,8 @@ struct FoodDayHero: View {
         let over = (left ?? 0) < 0
         let figure = left.map { abs($0) } ?? energy.known
         let shown = show ? figure : 0
-        let segments = FoodMacroBar.segments(protein: protein.known, carbs: carbs.known, fat: fat.known,
-                                             consumed: energy.known, target: target)
-        VStack(spacing: Space.s5) {
-            VStack(spacing: Space.s1) {
+        VStack(alignment: .leading, spacing: Space.s4) {
+            VStack(alignment: .leading, spacing: Space.s1) {
                 Text(headline(left: left, shown: shown))
                     .font(.system(size: numberSize, weight: .semibold, design: .rounded))
                     .monospacedDigit()
@@ -42,10 +40,17 @@ struct FoodDayHero: View {
                     .font(.formaBody)
                     .foregroundStyle(Theme.textSecondary)
             }
-            FoodMacroBarView(segments: segments, grown: show)
+            ProgressView(value: fraction(energy.known, of: target))
+                .tint(over ? Theme.older : Theme.accent)
+                .accessibilityHidden(true)
+            Text("\(Self.text(energy, shown: energy.known)) / \(FoodText.number(target)) kcal")
+                .font(.formaCaption)
+                .foregroundStyle(Theme.textSecondary)
             macros
         }
         .frame(maxWidth: .infinity)
+        .padding(Space.s4)
+        .background(Theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 24))
         .contentShape(Rectangle())
         .task {
             await Task.yield()
@@ -65,45 +70,57 @@ struct FoodDayHero: View {
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: Space.s3) {
                 ForEach(Array(macroList.enumerated()), id: \.offset) { _, item in
-                    macro(item.title, item.sum, kind: item.kind, alignment: .leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    macro(item.title, item.sum, kind: item.kind)
+                        .frame(maxWidth: .infinity)
                 }
             }
         } else {
             HStack(alignment: .top, spacing: Space.s2) {
-                macro("Protein", protein, kind: .protein, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                macro("Kohlenhydrate", carbs, kind: .carbs, alignment: .center)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                macro("Fett", fat, kind: .fat, alignment: .trailing)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                macro("Protein", protein, kind: .protein)
+                    .frame(maxWidth: .infinity)
+                macro("Kohlenhydrate", carbs, kind: .carbs)
+                    .frame(maxWidth: .infinity)
+                macro("Fett", fat, kind: .fat)
+                    .frame(maxWidth: .infinity)
             }
         }
     }
 
-    private func macro(_ title: String, _ sum: FoodSum, kind: FoodMacroBar.Kind, alignment: HorizontalAlignment) -> some View {
+    private func macro(_ title: String, _ sum: FoodSum, kind: FoodMacroBar.Kind) -> some View {
         let shown = show ? sum.known : 0
-        return VStack(alignment: alignment, spacing: 2) {
+        let goal = switch kind {
+        case .protein: goals.protein
+        case .carbs: goals.carbs
+        case .fat: goals.fat
+        case .unknown: 0.0
+        }
+        let color = Self.macroColor(kind)
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.formaCaption)
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(Self.text(sum, shown: shown))
                     .font(.system(.title3, design: .rounded, weight: .semibold))
                     .monospacedDigit()
                     .formaNumberTransition(shown)
-                Text("g")
+                Text("/ \(FoodText.number(goal)) g")
                     .font(.formaCaption)
                     .foregroundStyle(Theme.textSecondary)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            HStack(spacing: 5) {
-                Circle().fill(FoodMacroBarView.color(kind)).frame(width: 6, height: 6)
-                Text(title)
-                    .font(.formaCaption)
-                    .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
+            ProgressView(value: fraction(shown, of: goal))
+                .tint(color)
+                .accessibilityHidden(true)
         }
+    }
+
+    private func fraction(_ value: Double, of goal: Double) -> Double {
+        guard value.isFinite, goal.isFinite, goal > 0 else { return 0 }
+        return min(1, max(0, value / goal))
     }
 
     /// Ohne bekannten Wert „–“, mit Lücken „≥ n“ – wie bisher in der App.
@@ -135,15 +152,7 @@ struct FoodDayHero: View {
         }
         return parts.joined(separator: ", ")
     }
-}
-
-/// Ein dünner, durchgehender Balken; die Segmente wachsen beim Erscheinen von links.
-struct FoodMacroBarView: View {
-    let segments: [FoodMacroBar.Segment]
-    let grown: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    static func color(_ kind: FoodMacroBar.Kind) -> Color {
+    private static func macroColor(_ kind: FoodMacroBar.Kind) -> Color {
         switch kind {
         case .protein: Theme.accent
         case .carbs: Theme.accent.opacity(0.6)
@@ -152,27 +161,6 @@ struct FoodMacroBarView: View {
         }
     }
 
-    var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            let scale = grown ? 1.0 : 0.0
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.track)
-                HStack(spacing: 2) {
-                    ForEach(segments, id: \.kind) { segment in
-                        Capsule()
-                            .fill(Self.color(segment.kind))
-                            .frame(width: max(0, width * segment.fraction * scale))
-                    }
-                }
-            }
-            .clipShape(Capsule())
-            .animation(reduceMotion ? nil : .smooth(duration: 0.9), value: scale)
-            .animation(reduceMotion ? nil : .smooth(duration: 0.6), value: segments)
-        }
-        .frame(height: 6)
-        .accessibilityHidden(true)
-    }
 }
 
 // MARK: - Wasser und Fasten

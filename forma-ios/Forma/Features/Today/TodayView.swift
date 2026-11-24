@@ -7,6 +7,8 @@ struct TodayView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var ringEntrance = 0
+    @State private var showsTitle = true
+    @State private var titleAnchor: CGFloat = 0
     @State private var briefing: MorningBriefing?
     /// Gemessene Breite des Kopfs; der Recovery-Bogen richtet sich danach.
     @State private var headerWidth: CGFloat = 358
@@ -17,7 +19,7 @@ struct TodayView: View {
             TimelineView(.periodic(from: minute, by: 60)) { context in
                 dashboard(at: context.date)
             }
-            .navigationTitle("Today")
+            .navigationTitle(showsTitle ? "Today" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
@@ -85,6 +87,22 @@ struct TodayView: View {
             .padding(.horizontal, Space.page)
             .padding(.top, Space.s2)
             .padding(.bottom, Space.s6)
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            max(0, geometry.contentOffset.y + geometry.contentInsets.top)
+        } action: { old, offset in
+            if offset <= 12 {
+                showsTitle = true
+                titleAnchor = offset
+                return
+            }
+            if showsTitle {
+                titleAnchor = min(titleAnchor, old)
+                if offset - titleAnchor >= 28 { showsTitle = false; titleAnchor = offset }
+            } else {
+                titleAnchor = max(titleAnchor, old)
+                if titleAnchor - offset >= 20 { showsTitle = true; titleAnchor = offset }
+            }
         }
         .refreshable { await hub.refresh() }
         .formaScreen(tint: snapshot.recovery.map(Theme.recovery))
