@@ -68,6 +68,7 @@ struct PlusMoodSheet: View {
 struct PlusCaffeineSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
+    @Environment(DataHub.self) private var hub
     @Query(sort: \CaffeineEntry.date, order: .reverse) private var entries: [CaffeineEntry]
     @State private var kind = CaffeineKind.cup
     @State private var time = Date.now
@@ -102,6 +103,8 @@ struct PlusCaffeineSheet: View {
                             .font(.formaNumber)
                             .formaNumberRoll(today)
                     }
+                    CaffeineStatusView(intakes: entries.map { Caffeine.Intake(time: $0.date, milligrams: $0.milligrams) },
+                                       bedtime: bedtime)
                     Button("Speichern", action: save)
                         .buttonStyle(PlusSaveStyle())
                         .accessibilityIdentifier("plus.caffeine.save")
@@ -113,6 +116,11 @@ struct PlusCaffeineSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Schließen") { dismiss() } } }
         }
+    }
+
+    private var bedtime: Date? {
+        let plan = SleepPlanner.load(in: FoodSettings.store(isSample: hub.isSample))
+        return plan.nextWindow(after: .now, sleepNeed: hub.sleepNeed(for: plan).duration)?.bed
     }
 
     private var today: Double {

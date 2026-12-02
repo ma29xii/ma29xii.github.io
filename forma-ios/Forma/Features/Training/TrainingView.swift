@@ -184,7 +184,10 @@ struct TrainingHomeView: View {
         case .activities:
             FitnessActivityHistory(workouts: fitnessActivities, title: tile.title, limit: 4)
         case .cardio:
-            cardioCards
+            VStack(alignment: .leading, spacing: Space.s3) {
+                RestDayCard()
+                cardioCards
+            }
         case .strength:
             strengthCards
         case .routines:
@@ -412,6 +415,7 @@ struct TrainingHomeView: View {
                                   tint: MetricKind.vo2max.tint, bars: dates.map { weekVO2[$0] })
             }
             .buttonStyle(.plain)
+            LoadTrendCard(days: hub.longDays)
         }
         .accessibilityIdentifier("fitness.cardio")
     }

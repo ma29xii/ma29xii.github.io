@@ -45,6 +45,9 @@ enum CoachNotifier {
         guard hub.canScheduleCoach(generation), !FormaApp.isUITest else { return nil }
         let morningIssue = await sendMorningReportIfDue(hub, confirmedSleep: confirmedSleep, generation: generation)
         let bedtimeIssue = await reconcileBedtime(hub, generation: generation, confirmedBySync: true)
+        if hub.canScheduleCoach(generation), confirmedSleep == CivilDay(.now, in: .forma) {
+            await IllnessHintNotifier.sendIfDue(day: hub.today, history: hub.history)
+        }
         return morningIssue ?? bedtimeIssue
     }
 

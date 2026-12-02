@@ -201,6 +201,8 @@ struct TodayView: View {
             return AnyView(WeeklyRecapLink(period: period).transition(.opacity))
         case .mission:
             return AnyView(WeeklyMissionCard(days: hub.days, now: .now))
+        case .autoWorkout:
+            return AnyView(AutoWorkoutCard())
         case .morningBriefing:
             return AnyView(MorningBriefingTile { briefing = MorningBriefing(day: Date.now.startOfDay) })
         case .metrics:

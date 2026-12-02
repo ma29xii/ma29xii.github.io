@@ -68,13 +68,13 @@ enum CoachEngine {
     }
 
     private static func measuredSleepDebt(_ scores: DayScores, history: [DayMetrics]) -> TimeInterval? {
-        guard ScoreEngine.hasSleepHistory(history),
+        guard ScoreEngine.hasSleepDebtBasis(history),
               scores.sleepDebt >= 0, scores.sleepDebt <= 7 * 24 * 3600 else { return nil }
         return scores.sleepDebt
     }
 
     static func measuredSleepNeed(_ scores: DayScores, strainAvailable: Bool, history: [DayMetrics]) -> TimeInterval? {
-        guard strainAvailable, measuredSleepDebt(scores, history: history) != nil,
+        guard strainAvailable, ScoreEngine.hasSleepHistory(history),
               scores.sleepNeed > 0, scores.sleepNeed < 14 * 3600 else { return nil }
         return scores.sleepNeed
     }

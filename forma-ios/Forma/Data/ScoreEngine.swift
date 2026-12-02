@@ -66,71 +66,82 @@ enum ScoreEngine {
         return 10...25
     }
 
-    /// Schlafbedarf: Grundbedarf + Belastung von heute + Abbau der Schuld.
-    static func sleepNeed(strain: Int, debt: TimeInterval, base: TimeInterval = 7.75 * 3600,
-                          nap: TimeInterval = 0) -> TimeInterval {
-        base + Double(strain) * 18 + debtExtra(debt) - napCredit(nap, limit: napNeedReductionLimit)
+    /// Schlafbedarf: Grundbedarf + Belastung von heute + Abbau der Schuld. Nickerchen senken den Bedarf nicht
+    /// (07-studien.md, K: Ein Nickerchen ersetzt keine Nacht), sie zählen nur in der Schlafschuld.
+    static func sleepNeed(strain: Int, debt: TimeInterval, base: TimeInterval = 7.75 * 3600) -> TimeInterval {
+        base + Double(strain) * 18 + debtExtra(debt)
     }
 
-    /// Nickerchen: Sie senken den Bedarf der Nacht und mindern die Schuld, aber nur zur Hälfte und gedeckelt, weil Tagschlaf
-    /// weniger erholsam ist als Nachtschlaf und den Nachtschlaf verkürzen kann. Quellen: Faraut et al. 2011, Sleep Med Rev
-    /// 15(4):259–267 (Nickerchen mildern Müdigkeit und Leistungseinbußen nach Schlafmangel); Milner & Cote 2009,
-    /// J Sleep Res 18(2):272–281 (Nutzen je nach Dauer; lange Nickerchen sind weniger sinnvoll).
+    /// Nickerchen: nur ab 10 Minuten, zur Hälfte, höchstens 90 Minuten gerechnet (also 45 Minuten Gutschrift pro Tag).
+    /// HEURISTIK, nicht quantifiziert. Quellen: Milner & Cote 2009, J Sleep Res 18(2):272–281 (PMID 19645971);
+    /// Brooks & Lack 2006, Sleep 29(6):831–840 (PMID 16796222): Kurze Nickerchen helfen gegen Müdigkeit.
     static let napCreditRate = 0.5
     static let napCreditCap: TimeInterval = 90 * 60
-    static let napNeedReductionLimit: TimeInterval = 45 * 60
+    static let napMinimum: TimeInterval = 10 * 60
 
-    static func napCredit(_ nap: TimeInterval, limit: TimeInterval = napCreditCap) -> TimeInterval {
-        guard nap.isFinite, nap > 0 else { return 0 }
-        return min(min(nap, napCreditCap) * napCreditRate, limit)
+    static func napCredit(_ nap: TimeInterval) -> TimeInterval {
+        guard nap.isFinite, nap >= napMinimum else { return 0 }
+        return min(nap, napCreditCap) * napCreditRate
     }
 
-    /// Schlafschuld: Fehlzeit gegenüber dem Bedarf, fortlaufend über die letzten 7 Kalendertage gerechnet.
-    /// Jede kurze Nacht erhöht die Schuld; jede lange Nacht baut sie nur zur Hälfte ab, weil Erholungsschlaf Verluste
-    /// nicht eins zu eins ausgleicht. Gedeckelt bei 8 h. Fehlende Nächte zählen weder als 0 noch als Ausgleich.
-    /// Quellen: Van Dongen et al. 2003, Sleep 26(2):117–126 (Defizite summieren sich über Nächte);
-    /// Banks & Dinges 2007, J Clin Sleep Med 3(5):519–528 und Kitamura et al. 2016, Sci Rep 6:35812
-    /// (Erholung nach Schlafmangel braucht mehrere Nächte und ist unvollständig).
-    /// `history` muss die letzte Nacht enthalten (bei `DashboardDay` also `history + [day]`, siehe `DashboardDay.sleepDebt`).
-    static let sleepDebtWindowDays = 7
-    static let sleepDebtMinimumNights = 4
-    static let sleepDebtRepayRate = 0.5
-    static let sleepDebtCap: TimeInterval = 8 * 3600
+    /// Geschätzte Schlafschuld (HEURISTIK, keine validierte Formel). Über die letzten 14 Nächte:
+    /// Defizit gegenüber dem Bedarf zählt voll, Überschuss nur halb (Erholungsschlaf gleicht nicht eins zu eins aus),
+    /// neuere Nächte zählen mehr (Halbwertszeit 7 Tage). Deckel 10 h. Fehlende Nächte werden übersprungen, unter 10 gemessenen
+    /// Nächten gibt es keinen Wert. Quellen für die Richtung: Van Dongen et al. 2003, Sleep 26(2):117–126 (PMID 12683469);
+    /// Belenky et al. 2003, J Sleep Res 12(1):1–12 (PMID 12603781); Kitamura et al. 2016, Sci Rep 6:35812 (PMID 27775095):
+    /// Defizite summieren sich, Erholung braucht mehrere Nächte. Siehe reviews/konzept/07-studien.md, B.
+    /// `history` muss die letzte Nacht enthalten (bei `DashboardDay`: `history + [day]`, siehe `DashboardDay.sleepDebt`).
+    static let sleepDebtWindowDays = 14
+    static let sleepDebtHalfLifeDays = 7.0
+    static let sleepDebtSurplusWeight = 0.5
+    static let sleepDebtMinimumNights = 10
+    static let sleepDebtCap: TimeInterval = 10 * 3600
 
-    static func sleepDebt(history: [DayMetrics], base: TimeInterval = 7.75 * 3600) -> TimeInterval {
-        let nights = sleepNightsInWindow(history)
-        guard nights.count >= sleepDebtMinimumNights, base.isFinite, base > 0 else { return 0 }
-        var debt: TimeInterval = 0
-        for slept in nights {
-            if slept < base { debt += base - slept } else { debt = max(0, debt - (slept - base) * sleepDebtRepayRate) }
+    static func sleepDebt(history: [DayMetrics], base: TimeInterval = 7.75 * 3600,
+                          minimumNights: Int = sleepDebtMinimumNights) -> TimeInterval {
+        let nights = sleepNights(history, days: sleepDebtWindowDays)
+        guard nights.count >= minimumNights, base.isFinite, base > 0 else { return 0 }
+        var sum = 0.0
+        for night in nights {
+            let diff = base - night.slept
+            let signed = diff > 0 ? diff : diff * sleepDebtSurplusWeight
+            sum += pow(0.5, Double(night.age) / sleepDebtHalfLifeDays) * signed
         }
-        return min(sleepDebtCap, debt)
+        return min(sleepDebtCap, max(0, sum))
     }
 
-    /// Schlafzeiten (Sekunden, älteste zuerst) der Nächte mit Messung in den letzten 7 Kalendertagen bis zur letzten bekannten Nacht.
-    static func sleepNightsInWindow(_ history: [DayMetrics]) -> [TimeInterval] {
-        guard let last = history.map(\.date).max() else { return [] }
-        let first = last.startOfDay.adding(days: -(sleepDebtWindowDays - 1))
+    /// Nächte mit Messung in den letzten `days` Kalendertagen bis zur letzten bekannten Nacht (`age` 0 = letzte Nacht);
+    /// Schlafzeit inklusive Nickerchen-Gutschrift des Tages.
+    static func sleepNights(_ history: [DayMetrics], days: Int) -> [(age: Int, slept: TimeInterval)] {
+        guard let last = history.map(\.date).max()?.startOfDay else { return [] }
+        let first = last.adding(days: -(days - 1))
         return history.filter { $0.date.startOfDay >= first }
-            .sorted { $0.date < $1.date }
-            .compactMap { day -> TimeInterval? in
+            .compactMap { day -> (age: Int, slept: TimeInterval)? in
                 let slept = day.sleep?.asleep ?? 0
                 guard slept.isFinite, slept > 0 else { return nil }
-                return slept + napCredit(day.napSeconds ?? 0)
+                let age = Calendar.forma.dateComponents([.day], from: day.date.startOfDay, to: last).day ?? 0
+                return (age, slept + napCredit(day.napSeconds ?? 0))
             }
     }
 
-    /// Aufschlag auf den Bedarf der nächsten Nacht: ein Viertel der Schuld (bis 2 h gerechnet), also höchstens 30 Minuten.
-    static func debtExtra(_ debt: TimeInterval) -> TimeInterval { min(max(0, debt), 2 * 3600) * 0.25 }
+    /// Aufschlag auf die nächste Nacht: ein Viertel der Schuld, höchstens 1 Stunde (nie „alles in einer Nacht“ abbauen;
+    /// 07-studien.md, B: `min(1 h, Schuld / 4)`).
+    static func debtExtra(_ debt: TimeInterval) -> TimeInterval { min(3600, max(0, debt) / 4) }
 
     /// Bedarf der vergangenen Nacht anhand der Daten vor dem Aufwachen.
     static func sleepNeedForLastNight(history: [DayMetrics]) -> TimeInterval {
         sleepNeed(strain: history.last.map { strain($0) } ?? 0,
-                  debt: sleepDebt(history: Array(history.dropLast())))
+                  debt: sleepDebt(history: Array(history.dropLast()), minimumNights: 4))
     }
 
+    /// Mindestens vier gemessene Nächte in den letzten 7 Tagen.
     static func hasSleepHistory(_ history: [DayMetrics]) -> Bool {
-        sleepNightsInWindow(history).count >= sleepDebtMinimumNights
+        sleepNights(history, days: 7).count >= 4
+    }
+
+    /// Genug Nächte für eine Schlafschuld-Schätzung (10 von 14).
+    static func hasSleepDebtBasis(_ history: [DayMetrics]) -> Bool {
+        sleepNights(history, days: sleepDebtWindowDays).count >= sleepDebtMinimumNights
     }
 
     static func measuredNeedForLastNight(on day: Date, history: [DayMetrics]) -> TimeInterval? {
@@ -147,7 +158,7 @@ enum ScoreEngine {
         // Die Nacht vor heute gehört zur Schuld (und damit zum Bedarf der kommenden Nacht).
         let debt = sleepDebt(history: history.filter { $0.date < today.date } + [today])
         let strainValue = strain(today)
-        let need = sleepNeed(strain: strainValue, debt: debt, nap: today.napSeconds ?? 0)
+        let need = sleepNeed(strain: strainValue, debt: debt)
         // Die vergangene Nacht wird am Bedarf von *gestern* gemessen – sonst ändert sich ihr Wert,
         // nur weil du heute trainierst (Codex R-02-09/A-13).
         let sleepValue = measuredNeedForLastNight(on: today.date, history: history)

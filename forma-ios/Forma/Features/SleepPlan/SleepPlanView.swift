@@ -80,6 +80,7 @@ struct SleepPlanView: View {
                 SleepPlanSummary(title: "Nächste Nacht", window: next, calendar: calendar, wake: wake,
                                  badge: need.tier.badge)
                 landingSection(bed: next?.bed)
+                SleepComfortSection(window: next, need: need, age: hub.person.age(at: context.date))
                 needEditor(plan: plan)
                 VStack(alignment: .leading, spacing: Space.s2) {
                     DashboardHeading(title: "Woche")

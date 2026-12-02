@@ -32,16 +32,16 @@ final class F6SmartTilesTests: XCTestCase {
         }
     }
 
-    func testSleepDebtNeedsFourNights() throws {
-        XCTAssertNil(SleepDebtInfo.make(history: sleepDays(nights: 3, hours: 6)))
-        let info = try XCTUnwrap(SleepDebtInfo.make(history: sleepDays(nights: 7, hours: 6)))
-        XCTAssertEqual(info.debt, ScoreEngine.sleepDebtCap, accuracy: 1)   // 7 × 1,75 h Defizit, gedeckelt
-        XCTAssertEqual(info.extraTonight, 1800, accuracy: 1)
+    func testSleepDebtNeedsTenNights() throws {
+        XCTAssertNil(SleepDebtInfo.make(history: sleepDays(nights: 9, hours: 6)))
+        let info = try XCTUnwrap(SleepDebtInfo.make(history: sleepDays(nights: 14, hours: 6)))
+        XCTAssertEqual(info.debt, ScoreEngine.sleepDebtCap, accuracy: 1)   // 14 × 1,75 h Defizit, gewichtet, gedeckelt
+        XCTAssertEqual(info.extraTonight, 3600, accuracy: 1)
         XCTAssertTrue(info.hasExtra)
     }
 
     func testNoDebtMeansNoEarlierBedtime() throws {
-        let info = try XCTUnwrap(SleepDebtInfo.make(history: sleepDays(nights: 7, hours: 8)))
+        let info = try XCTUnwrap(SleepDebtInfo.make(history: sleepDays(nights: 14, hours: 8)))
         XCTAssertEqual(info.debt, 0)
         XCTAssertFalse(info.hasExtra)
     }

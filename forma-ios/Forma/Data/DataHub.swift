@@ -43,6 +43,22 @@ final class DataHub {
     /// Gewichtsreihe aus Apple Health (21 Tage), älteste zuerst. Leer, solange HealthKit nicht freigegeben ist.
     private(set) var healthKitWeights: [WeightPoint] = []
 
+    /// Eingefrorene Scores abgeschlossener Tage für die Rückschau in Today.
+    private(set) var daySnapshots: [String: DaySnapshot] = DaySnapshotStore.standard.load()
+
+    func snapshot(on day: Date) -> DaySnapshot? {
+        daySnapshots[DaySnapshotStore.key(day, calendar: calendar())]
+    }
+
+    private func freezeFinishedDays() {
+        guard !isSample, !isUITest else { return }
+        let calendar = calendar()
+        let frozen = DaySnapshotStore.freezing(daySnapshots, days: longDays, today: calendar.startOfDay(for: now()).adding(days: -1),
+                                               calendar: calendar)
+        guard frozen != daySnapshots, DaySnapshotStore.standard.save(frozen) else { return }
+        daySnapshots = frozen
+    }
+
     func refreshHealthKit() async {
         guard !isSample, !isUITest else { return }
         healthKitWeights = await healthKit.weights(days: 21, now: now())
@@ -81,6 +97,7 @@ final class DataHub {
         return notes.isEmpty ? nil : notes.joined(separator: " ")
     }
     private(set) var formaWorkouts: [WorkoutSummary] = []
+    private var rawFormaWorkouts: [WorkoutSummary] = []
     private(set) var profileRevision = 0
     private var storedHours: [Date: HourlyMetrics] = [:]
     private var historyThrough: CivilDay?
@@ -461,8 +478,20 @@ final class DataHub {
     }
 
     func setFormaWorkouts(_ workouts: [WorkoutSummary]) {
-        guard workouts != formaWorkouts else { return }
-        formaWorkouts = workouts
+        rawFormaWorkouts = workouts
+        applyFormaWorkouts()
+    }
+
+    /// Ein bestätigter Auto-Workout-Vorschlag (G13) zählt wie ein eigenes Training.
+    func confirmAutoWorkout(_ candidate: AutoWorkoutDetector.Candidate) {
+        AutoWorkoutStore.confirm(candidate)
+        applyFormaWorkouts()
+    }
+
+    private func applyFormaWorkouts() {
+        let merged = rawFormaWorkouts + AutoWorkoutStore.confirmed()
+        guard merged != formaWorkouts else { return }
+        formaWorkouts = merged
         publishWidgets()
     }
 
@@ -601,7 +630,7 @@ final class DataHub {
     }
     /// Bedarf samt Stufe für Plan und Erinnerung; rechnet auch ohne Messdaten.
     func sleepNeed(for plan: SleepPlanner) -> SleepPlanner.Need {
-        plan.need(measured: measuredSleepNeed)
+        plan.need(measured: measuredSleepNeed, age: person.age(at: now()))
     }
     var ringScores: DayScores { scores }
 
@@ -654,6 +683,7 @@ final class DataHub {
 
     func refreshOnOpen() async {
         Task { await refreshHealthKit() }
+        defer { freezeFinishedDays() }
         guard let checked = latestRecentCheck, !isSample else {
             await syncAndNotify(background: false)
             return

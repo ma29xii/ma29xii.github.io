@@ -9,3 +9,7 @@
 ## Stufe 2 (offen)
 - Pro abgeschlossenem Tag ein `DaySnapshot` (Codable) mit Kennzahlen, Scores, Essen, Training, Notizen, Modus; Ablage als eine Datei je Monat in Application Support.
 - `SnapshotDayImages` liest dann zuerst den Snapshot, sonst `imageDays`. Schnittstelle für Today bleibt gleich.
+
+## Stufe 2a (steht, ungebaut)
+- `DaySnapshotStore` (`Data/DaySnapshotStore.swift`): friert Schlaf-, Recovery- und Strain-Score je Tag ein, sobald der Tag mindestens zwei Tage zurückliegt (späte Nachlieferungen vom Vortag zählen noch). Datei `day-snapshots.json` in Application Support.
+- Lesen: `hub.snapshot(on: day) -> DaySnapshot?` (@MainActor). Essen, Notizen und Modus folgen mit Stufe 2b.

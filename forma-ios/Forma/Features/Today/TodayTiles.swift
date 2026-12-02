@@ -45,7 +45,7 @@ struct StepsDetail: View {
 enum TodayTile: String, TileKind {
     case coach, readiness, bodySignals, healthMonitor, stress, energy, weekly, metrics, sleepPlan, hydration
     case sleepDebt, calmTime, streak
-    case morningBriefing, mission
+    case morningBriefing, mission, autoWorkout
 
     var id: String { rawValue }
 
@@ -63,6 +63,7 @@ enum TodayTile: String, TileKind {
         case .weekly: "Wochenrückblick"
         case .morningBriefing: "Morgen-Briefing"
         case .mission: "Wochen-Mission"
+        case .autoWorkout: "Training erkannt"
         case .metrics: "Schritte"
         case .sleepPlan: "Schlafplan"
         case .hydration: "Wasser"
@@ -82,6 +83,7 @@ enum TodayTile: String, TileKind {
         case .weekly: "calendar"
         case .morningBriefing: "sunrise.fill"
         case .mission: "target"
+        case .autoWorkout: "figure.mixed.cardio"
         case .metrics: "figure.walk"
         case .sleepPlan: "moon.stars"
         case .hydration: "drop.fill"

@@ -76,6 +76,7 @@ struct BodySignalsTile: View {
                     } else {
                         Text("Keine Messung").font(.formaBody).foregroundStyle(Theme.textSecondary)
                     }
+                    IllnessAssessmentLine(assessment: IllnessAssessment.current(day: snapshot.day, history: snapshot.history))
                 }
                 .padding(Space.card)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -135,6 +136,9 @@ struct BodySignalsDetail: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }
+            IllnessAssessmentSection(assessment: IllnessAssessment.current(day: snapshot.day, history: snapshot.history))
+            AlcoholEffectCard()
+            RecoveryIndexCard()
             ForEach(IllnessSignal.Kind.allCases, id: \.self) { kind in
                 readingCard(kind, reading: signal?.readings.first { $0.kind == kind }, level: signal?.level ?? .normal)
             }
@@ -264,11 +268,11 @@ struct SleepDebtTile: View {
         let info = SleepDebtInfo.make(history: snapshot.history + [snapshot.day])
         let store = FoodSettings.store(isSample: hub.isSample)
         NavigationLink {
-            SleepPlanView(store: store)
+            SleepDebtDetail(info: info, store: store)
         } label: {
             DashboardCard {
                 VStack(alignment: .leading, spacing: Space.s3) {
-                    SmartTileHeader(title: "Schlafschuld", icon: "bed.double")
+                    SmartTileHeader(title: "Schlafschuld · Schätzung", icon: "bed.double")
                     if let info {
                         let text = Self.debtText(info.debt)
                         Text(text).font(.formaDisplay).foregroundStyle(Theme.textPrimary)

@@ -85,10 +85,12 @@ struct SleepPlanner: Codable, Equatable, Sendable {
     }
 
     /// Rechnet immer: eigener Wert, sonst Messung, sonst Basisbedarf (Belastung und Schuld zählen 0).
-    func need(measured: TimeInterval?) -> Need {
+    func need(measured: TimeInterval?, age: Double? = nil) -> Need {
         if let manualNeedMinutes { return Need(duration: Double(manualNeedMinutes) * 60, tier: .manual) }
         if let measured, Self.validSleepNeed(measured) { return Need(duration: measured, tier: .measured) }
-        return Need(duration: ScoreEngine.sleepNeed(strain: 0, debt: 0), tier: .estimated)
+        // Ohne bekanntes Alter bleibt der bisherige Basisbedarf; mit Alter gilt die Mitte des NSF-Bereichs (SleepRequirement).
+        let base = age.map { SleepRequirement.baseNeed(age: $0) } ?? ScoreEngine.sleepNeed(strain: 0, debt: 0)
+        return Need(duration: base, tier: .estimated)
     }
 
     /// Außerhalb des erlaubten Bereichs oder `nil` setzt zurück auf automatisch.
