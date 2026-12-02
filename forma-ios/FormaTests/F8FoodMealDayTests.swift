@@ -122,11 +122,25 @@ final class F8FoodTrackingTests: XCTestCase {
     }
 
     func testBarsAppearOnlyWhenScrollingDown() {
-        XCTAssertFalse(FoodScrollBars.visible(old: 0, new: 4, current: true))
-        XCTAssertTrue(FoodScrollBars.visible(old: 100, new: 140, current: false))
-        XCTAssertFalse(FoodScrollBars.visible(old: 140, new: 100, current: true))
-        XCTAssertTrue(FoodScrollBars.visible(old: 140, new: 141, current: true))
-        XCTAssertFalse(FoodScrollBars.visible(old: 140, new: 141, current: false))
+        func run(_ offsets: [CGFloat]) -> [Bool] {
+            var s = FoodScrollState()
+            return offsets.map { s.update(offset: $0); return s.visible }
+        }
+        // Runterscrollen: erst nach 24 pt Weg sichtbar.
+        XCTAssertEqual(run([0, 10, 20, 30, 40]), [false, false, false, true, true])
+        // Gummiband oben (negativ) bleibt versteckt.
+        XCTAssertEqual(run([0, -30, -60, -10, 0]), [false, false, false, false, false])
+        // Zittern unter 24 pt kippt nichts, auch nicht in sichtbarem Zustand.
+        XCTAssertEqual(run([0, 100, 90, 105, 95, 110]), [false, true, true, true, true, true])
+        // Hochscrollen um mehr als 24 pt blendet aus; ganz oben sowieso.
+        XCTAssertEqual(run([0, 100, 70, 150, 120, 5]), [false, true, false, true, false, false])
+        // Wieder runter nach dem Ausblenden braucht erneut 24 pt.
+        XCTAssertEqual(run([0, 100, 60, 70, 90]), [false, true, false, false, true])
+        // Kein Flackern: Zustand wechselt nur bei Änderung (update meldet true genau dann).
+        var s = FoodScrollState()
+        XCTAssertFalse(s.update(offset: 5))
+        XCTAssertTrue(s.update(offset: 60))
+        XCTAssertFalse(s.update(offset: 62))
     }
 }
 

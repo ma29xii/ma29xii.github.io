@@ -16,9 +16,19 @@ struct DaySnapshotStore: Sendable {
         url: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("day-snapshots.json"))
 
-    func load() -> [String: DaySnapshot] {
-        guard let url, let data = try? Data(contentsOf: url) else { return [:] }
-        return (try? JSONDecoder().decode([String: DaySnapshot].self, from: data)) ?? [:]
+    /// Fehlt die Datei, ist das normal. Ist sie unlesbar, wandert sie als `.corrupt` zur Seite (sonst überschriebe das
+    /// nächste Speichern sie still) und `issue` sagt es.
+    func load() -> (snapshots: [String: DaySnapshot], issue: String?) {
+        guard let url, FileManager.default.fileExists(atPath: url.path) else { return ([:], nil) }
+        do {
+            let data = try Data(contentsOf: url)
+            return (try JSONDecoder().decode([String: DaySnapshot].self, from: data), nil)
+        } catch {
+            let aside = url.appendingPathExtension("corrupt")
+            try? FileManager.default.removeItem(at: aside)
+            try? FileManager.default.moveItem(at: url, to: aside)
+            return ([:], "Die gespeicherten Tagesbilder waren unlesbar und wurden zur Seite gelegt.")
+        }
     }
 
     @discardableResult

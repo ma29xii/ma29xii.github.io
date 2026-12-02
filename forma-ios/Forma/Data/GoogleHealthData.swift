@@ -192,6 +192,9 @@ struct GoogleHealthPage: Sendable {
             let summary = payload["summary"] as? [String: Any]
             let asleepSeconds = (number(summary?["minutesAsleep"]) ?? 0) * 60
             let reported = asleepSeconds > 0 && asleepSeconds <= end.timeIntervalSince(start) ? asleepSeconds : nil
+            // Weder erkennbare Phasen noch Summe (z. B. unbekannte Phasennamen): Das Intervall gilt als geschlafen,
+            // statt die Nacht still zu verlieren. shortcut: überschätzt, wenn Wachzeit darin liegt.
+            if segments.isEmpty && reported == nil { segments.append(.init(stage: .unspecified, start: start, end: end)) }
             let night = SleepNight(start: start, end: end, segments: segments, reportedAsleep: reported)
             guard night.asleep > 0 else { return nil }
             return .sleep(night, main: main, nap: nap, updated: updated, source: source)

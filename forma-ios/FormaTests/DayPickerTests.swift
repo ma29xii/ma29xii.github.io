@@ -46,4 +46,11 @@ final class DayPickerTests: XCTestCase {
         XCTAssertNil(images.metrics(on: day(13)))
         XCTAssertEqual(images.oldest, day(12))
     }
+
+    func testSwipeDirectionAndVerticalScrollIsIgnored() {
+        XCTAssertEqual(DayPickerRules.swipeStep(dx: 120, dy: 10), -1, "nach rechts = Vortag")
+        XCTAssertEqual(DayPickerRules.swipeStep(dx: -120, dy: -20), 1, "nach links = nächster Tag")
+        XCTAssertNil(DayPickerRules.swipeStep(dx: 40, dy: 0), "zu kurz")
+        XCTAssertNil(DayPickerRules.swipeStep(dx: 100, dy: 90), "überwiegend senkrecht = Scrollen")
+    }
 }

@@ -39,8 +39,6 @@ struct HealthView: View {
                 VStack(alignment: .leading, spacing: Space.s5) {
                     if hub.isSample {
                         SampleDataBadge()
-                    } else if let status = hub.todayDataNotice {
-                        Text(status).font(.formaCaption).foregroundStyle(Theme.textSecondary)
                     }
                     if case .ready(let result) = age {
                         VStack(spacing: Space.s4) {

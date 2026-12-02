@@ -44,7 +44,9 @@ final class DataHub {
     private(set) var healthKitWeights: [WeightPoint] = []
 
     /// Eingefrorene Scores abgeschlossener Tage für die Rückschau in Today.
-    private(set) var daySnapshots: [String: DaySnapshot] = DaySnapshotStore.standard.load()
+    private(set) var daySnapshots: [String: DaySnapshot]
+    /// Fehler bei Tagesbildern und Apple Health; erscheint nur in Einstellungen → Datenquellen.
+    private(set) var snapshotIssue: String?
 
     func snapshot(on day: Date) -> DaySnapshot? {
         daySnapshots[DaySnapshotStore.key(day, calendar: calendar())]
@@ -55,16 +57,23 @@ final class DataHub {
         let calendar = calendar()
         let frozen = DaySnapshotStore.freezing(daySnapshots, days: longDays, today: calendar.startOfDay(for: now()).adding(days: -1),
                                                calendar: calendar)
-        guard frozen != daySnapshots, DaySnapshotStore.standard.save(frozen) else { return }
+        guard frozen != daySnapshots else { return }
+        guard DaySnapshotStore.standard.save(frozen) else {
+            snapshotIssue = "Die Tagesbilder konnten nicht gespeichert werden."
+            return
+        }
+        snapshotIssue = nil
         daySnapshots = frozen
     }
 
     func refreshHealthKit() async {
         guard !isSample, !isUITest else { return }
-        healthKitWeights = await healthKit.weights(days: 21, now: now())
         let loaded = await healthKit.load(days: 60, calendar: calendar(), now: now())
+        healthKitWeights = await healthKit.weights(days: 21, now: now())
         if loaded != healthKitDays { healthKitDays = loaded }
+        healthKitIssue = healthKit.issue
     }
+    private(set) var healthKitIssue: String?
 
     private var googleDays: [DayMetrics] {
         let calendar = calendar()
@@ -92,7 +101,8 @@ final class DataHub {
     private(set) var importCounts: String?
     private(set) var notificationIssue: String?
     var syncNote: String? {
-        let notes = [localCopyNote, widgetCopyNote, revocationStatus?.notice, syncWarning, notificationIssue, lastBackgroundIssue]
+        let notes = [localCopyNote, widgetCopyNote, revocationStatus?.notice, syncWarning, notificationIssue, lastBackgroundIssue,
+                     snapshotIssue, healthKitIssue]
             .compactMap { $0 }
         return notes.isEmpty ? nil : notes.joined(separator: " ")
     }
@@ -149,6 +159,12 @@ final class DataHub {
         self.isUITest = isUITest
         self.manageSystemState = manageSystemState
         self.notify = notify
+        daySnapshots = [:]
+        if !isUITest {
+            let loaded = DaySnapshotStore.standard.load()
+            daySnapshots = loaded.snapshots
+            snapshotIssue = loaded.issue
+        }
         achievementTracker = AchievementTracker(defaults: defaults)
         preferredSource = isUITest ? .sample : Self.source(from: defaults.string(forKey: "forma.source"))
         if !isUITest {
@@ -372,24 +388,6 @@ final class DataHub {
         if manageSystemState && !isUITest {
             CoachProviders.invalidateConversation()
             CoachNotifier.removeCoachNotifications(now: now())
-        }
-    }
-
-    var todayDataNotice: String? {
-        if isSample { return nil }
-        if isLoading && !hasGoogleMeasurementsForToday { return "Lade deine Daten …" }
-        // F5-16: Sync-Warnungen stehen nur im Profil, nicht auf Today.
-        if let warning = localCopyNote ?? revocationStatus?.notice { return warning }
-        if let day = longDays.last, day.date == calendar().startOfDay(for: now()), SyncStore.hasData(day) { return nil }
-        if isLoading { return "Lade deine Daten …" }
-        switch google {
-        case .notConfigured: return "Google Health ist noch nicht eingerichtet."
-        case .disconnected: return "Verbinde Google Health im Profil."
-        case .connecting: return "Google Health wird verbunden …"
-        case .failed(let message): return message
-        case .connected:
-            return lastGoogleCheck == nil ? "Warte auf den ersten Abruf von Google Health."
-                : "Google Health hat für heute noch keine Messungen geliefert."
         }
     }
 

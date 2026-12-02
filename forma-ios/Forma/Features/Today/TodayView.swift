@@ -17,6 +17,8 @@ struct TodayView: View {
     @AppStorage(DayModeStore.key) private var modeLog = ""
     /// Gewählter Tag; `nil` ist heute.
     @State private var selectedDay: Date?
+    /// Richtung des Tageswechsels für den Übergang.
+    @State private var slidesForward = true
 
     init() { TodayTile.migrateStorage() }
 
@@ -29,7 +31,6 @@ struct TodayView: View {
             .navigationTitle(showsTitle ? "Today" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { dayPicker }
                 ToolbarItem(placement: .topBarTrailing) { modeMenu }
                 ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
             }
@@ -78,9 +79,33 @@ struct TodayView: View {
         .accessibilityIdentifier("today.daymode")
     }
 
-    private var dayPicker: some View {
-        let today = Date.now.startOfDay
-        return DayPicker(selection: $selectedDay, today: today, oldest: dayImages.oldest ?? today)
+    /// Wischen wechselt den Tag; vertikales Scrollen bleibt unberührt, weil nur klar waagerechte Gesten zählen.
+    private func swipe(_ translation: CGSize, today: Date) {
+        guard let step = DayPickerRules.swipeStep(dx: translation.width, dy: translation.height) else { return }
+        let oldest = dayImages.oldest ?? today
+        let next = DayPickerRules.step(selectedDay, by: step, today: today, oldest: oldest)
+        guard next != selectedDay else { return }
+        slidesForward = step > 0
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { selectedDay = next }
+    }
+
+    /// Kleiner Rücksprung, nur wenn ein anderer Tag als heute offen ist.
+    private func backToToday(shown: Date, today: Date) -> some View {
+        Button {
+            slidesForward = true
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { selectedDay = nil }
+        } label: {
+            Text("\(DayPickerRules.title(for: shown, today: today)) · Heute")
+                .font(.formaCaptionStrong)
+                .foregroundStyle(Theme.textPrimary)
+                .padding(.horizontal, Space.s3)
+                .frame(minHeight: 44)
+                .background(.thinMaterial, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Zurück zu heute")
+        .accessibilityValue(DayPickerRules.title(for: shown, today: today))
+        .accessibilityIdentifier("today.day.today")
     }
 
     private var canOpenMorningBriefing: Bool {
@@ -105,7 +130,7 @@ struct TodayView: View {
         let hours = hub.isSample ? HourlyMetrics.samples(for: day) : (isToday ? hub.hours : [])
         let signals = DaySignals(day: day, hours: hours, history: snapshot.history)
 
-        return ScrollView {
+        let scroll = ScrollView {
             VStack(alignment: .leading, spacing: Space.gap) {
                 sourceStatus
                 header(snapshot)
@@ -163,7 +188,19 @@ struct TodayView: View {
             }
         }
         .refreshable { await hub.refresh() }
-        .formaScreen(tint: snapshot.recovery.map(Theme.recovery))
+        .id(shown)
+        .transition(reduceMotion ? .opacity : .push(from: slidesForward ? .trailing : .leading))
+
+        return ZStack { scroll }
+            .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { swipe($0.translation, today: today) })
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !isToday {
+                    backToToday(shown: shown, today: today)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Space.s1)
+                }
+            }
+            .formaScreen(tint: snapshot.recovery.map(Theme.recovery))
     }
 
     /// Bettzeit des nächsten Schlaffensters für das Band „noch 40 Min bis Bettzeit“.
@@ -219,17 +256,6 @@ struct TodayView: View {
     @ViewBuilder private var sourceStatus: some View {
         if hub.isSample {
             SampleDataBadge()
-        } else if let status = hub.todayDataNotice {
-            VStack(alignment: .leading, spacing: Space.s1) {
-                Label(status, systemImage: "heart")
-                    .font(.formaCaption)
-                    .foregroundStyle(Theme.textSecondary)
-                if !hub.days.contains(where: Self.hasAnyMeasurement) {
-                    Button("Beispieldaten anzeigen") { hub.preferredSource = .sample }
-                        .font(.formaCaptionStrong)
-                        .frame(minHeight: 44)
-                }
-            }
         }
     }
 

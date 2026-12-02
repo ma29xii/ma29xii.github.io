@@ -56,15 +56,12 @@ final class Fix03Tests: XCTestCase {
         XCTAssertNil(hub.lastGoogleCheck)
         XCTAssertFalse(hub.hasGoogleMeasurementsForToday)
         XCTAssertTrue(hub.syncNote?.contains("403") == true)
-        // F5-16: Sync-Warnungen stehen nicht auf Today.
-        XCTAssertFalse(hub.todayDataNotice?.contains("403") == true)
 
         fixture.google.importError = nil
         await hub.refresh()
 
         XCTAssertEqual(hub.lastGoogleCheck, fixture.now)
         XCTAssertFalse(hub.hasGoogleMeasurementsForToday)
-        XCTAssertTrue(hub.todayDataNotice?.contains("keine Messungen") == true)
     }
 
     private let watch = GoogleMetricOrigin(family: .appleWatch, device: "Watch")

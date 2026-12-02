@@ -48,6 +48,11 @@ enum HealthKitOverlay {
 final class HealthKitSource {
     private let store = HKHealthStore()
     private var authorized = false
+    /// Letzter Abfragefehler (nicht: fehlende Freigabe). `nil`, wenn der letzte Abruf glatt lief.
+    private(set) var issue: String?
+    private func failed(_ what: String, _ error: any Error) {
+        issue = "Apple Health: \(what) nicht lesbar (\(error.localizedDescription))."
+    }
 
     private static let quantities: [HKQuantityTypeIdentifier] = [
         .stepCount, .activeEnergyBurned, .restingHeartRate, .heartRateVariabilitySDNN,
@@ -77,6 +82,7 @@ final class HealthKitSource {
     /// Tageswerte der letzten `days` Tage. Leer bei fehlender Berechtigung oder Fehlern.
     func load(days: Int, calendar: Calendar, now: Date = .now) async -> [DayMetrics] {
         guard await authorize(), let from = calendar.date(byAdding: .day, value: -days, to: calendar.startOfDay(for: now)) else { return [] }
+        issue = nil
         var byDay: [Date: DayMetrics] = [:]
         func update(_ day: Date, _ change: (inout DayMetrics) -> Void) {
             var value = byDay[day] ?? DayMetrics(date: day, civilDay: CivilDay(day, in: calendar))
@@ -108,7 +114,8 @@ final class HealthKitSource {
         let predicate = HKQuery.predicateForSamples(withStart: from, end: now)
         let query = HKSampleQueryDescriptor(predicates: [.quantitySample(type: type, predicate: predicate)],
                                             sortDescriptors: [SortDescriptor(\.startDate)])
-        guard let samples = try? await query.result(for: store) else { return [] }
+        let samples: [HKQuantitySample]
+        do { samples = try await query.result(for: store) } catch { failed("Gewicht", error); return [] }
         return samples.map { WeightPoint(date: $0.startDate, kg: $0.quantity.doubleValue(for: .gramUnit(with: .kilo))) }
     }
 
@@ -134,7 +141,8 @@ final class HealthKitSource {
         let query = HKStatisticsCollectionQueryDescriptor(
             predicate: HKSamplePredicate.quantitySample(type: type, predicate: predicate),
             options: options, anchorDate: from, intervalComponents: DateComponents(day: 1))
-        guard let collection = try? await query.result(for: store) else { return [:] }
+        let collection: HKStatisticsCollection
+        do { collection = try await query.result(for: store) } catch { failed("Tageswerte", error); return [:] }
         var result: [Date: Double] = [:]
         collection.enumerateStatistics(from: from, to: until) { statistics, _ in
             let quantity = options == .cumulativeSum ? statistics.sumQuantity() : statistics.averageQuantity()
@@ -151,7 +159,8 @@ final class HealthKitSource {
         let predicate = HKQuery.predicateForSamples(withStart: from, end: until)
         let query = HKSampleQueryDescriptor(predicates: [.categorySample(type: type, predicate: predicate)],
                                             sortDescriptors: [SortDescriptor(\.startDate)])
-        guard let samples = try? await query.result(for: store) else { return [:] }
+        let samples: [HKCategorySample]
+        do { samples = try await query.result(for: store) } catch { failed("Schlaf", error); return [:] }
         let segments: [SleepNight.Segment] = samples.compactMap { sample in
             let stage: SleepNight.Stage
             switch HKCategoryValueSleepAnalysis(rawValue: sample.value) {
@@ -193,7 +202,8 @@ final class HealthKitSource {
     private func workouts(from: Date, until: Date, calendar: Calendar) async -> [Date: [WorkoutSummary]] {
         let predicate = HKQuery.predicateForSamples(withStart: from, end: until)
         let query = HKSampleQueryDescriptor(predicates: [.workout(predicate)], sortDescriptors: [SortDescriptor(\.startDate)])
-        guard let samples = try? await query.result(for: store) else { return [:] }
+        let samples: [HKWorkout]
+        do { samples = try await query.result(for: store) } catch { failed("Training", error); return [:] }
         var result: [Date: [WorkoutSummary]] = [:]
         for workout in samples {
             let strength = workout.workoutActivityType == .traditionalStrengthTraining
