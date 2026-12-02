@@ -20,12 +20,15 @@ final class CoachDictation {
     @ObservationIgnored private var recognition: SFSpeechRecognitionTask?
     @ObservationIgnored private var silence: Task<Void, Never>?
     @ObservationIgnored private var onUtterance: ((String) -> Void)?
+    @ObservationIgnored private var tapInstalled = false
     /// Bekommt jeden Pegel. Der Anruf erkennt daran, dass jemand dazwischenredet.
     @ObservationIgnored var onLevel: ((Double) -> Void)?
 
     /// Mikrofon und Spracherkennung. Beides muss erlaubt sein.
-    static func requestAccess() async -> Bool {
-        let speech = await withCheckedContinuation { continuation in
+    /// `nonisolated`: Der Rückruf von `requestAuthorization` kommt auf einer Hintergrund-Queue. Entstünde die Closure
+    /// im MainActor, bräche Swift 6 dort mit einer Isolationsprüfung ab (der Absturz beim Tippen auf die Kugel).
+    nonisolated static func requestAccess() async -> Bool {
+        let speech = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
         }
         guard speech else { return false }
@@ -47,12 +50,17 @@ final class CoachDictation {
         self.onUtterance = onUtterance
         transcript = ""
 
+        guard session.isInputAvailable else { throw StartError.unavailable }
         let input = engine.inputNode
         // Echo- und Rauschunterdrückung des Systems, damit der Coach sich nicht selbst hört. Scheitert es, geht es ohne.
         try? input.setVoiceProcessingEnabled(true)
-        input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0), block: Self.tap(into: request, level: { value in
+        let format = input.outputFormat(forBus: 0)
+        // Ein Format ohne Abtastrate oder Kanäle lässt `installTap` mit einer Objective-C-Ausnahme abstürzen.
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw StartError.unavailable }
+        input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(into: request, level: { value in
             Task { @MainActor [weak self] in self?.hear(level: value) }
         }))
+        tapInstalled = true
         engine.prepare()
         try engine.start()
         isListening = true
@@ -108,8 +116,12 @@ final class CoachDictation {
         request = nil
         onUtterance = nil
         // Auch nach einem gescheiterten `engine.start()` den Tap entfernen, sonst stürzt der nächste Start ab.
-        engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        // Ohne Tap bleibt der Eingangsknoten unberührt (er legt sich sonst vor der Audio-Session an).
+        if tapInstalled {
+            engine.stop()
+            engine.inputNode.removeTap(onBus: 0)
+            tapInstalled = false
+        }
         isListening = false
         level = 0
     }

@@ -62,9 +62,8 @@ final class Runde11TodayTests: XCTestCase {
         XCTAssertNil(DaySignals.energyChanges([samples[0], samples[3]]))
     }
 
-    func testFoodCardAppearsInExistingTodayLayout() {
-        let arrangement = TileArrangement<TodayTile>(storage: "energy,metrics|weekly")
-        XCTAssertTrue(arrangement.visible.contains(.food))
+    func testExistingTodayLayoutKeepsItsOrderAndIgnoresUnknownTiles() {
+        let arrangement = TileArrangement<TodayTile>(storage: "energy,metrics,food|weekly")
         XCTAssertEqual(Array(arrangement.visible.prefix(2)), [.energy, .metrics])
         XCTAssertTrue(arrangement.hidden.contains(.weekly))
     }

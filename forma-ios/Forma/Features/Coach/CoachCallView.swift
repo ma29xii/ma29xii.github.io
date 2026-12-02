@@ -36,6 +36,7 @@ struct CoachCallView: View {
                          reactedAt: engine.reactedAt, rim: rim)
             }
             .buttonStyle(.plain)
+            .coachOrbStyleMenu()
             .disabled(engine.state != .speaking)
             .accessibilityLabel(engine.state == .speaking ? "Unterbrechen" : title)
             VStack(spacing: Space.s2) {

@@ -23,3 +23,7 @@ Hinweis: 3B will `OrbMotion` später zu gemeinsamer Neige-Quelle (ein `CMMotionM
 - `Data/BreathRateEstimator.swift` (Rechenkern, `ChestSource`, `DeviceChestSource`), `Features/Today/BreathMeasureView.swift` (neu), `BreathingSession.swift` (Schalter "Atemfrequenz messen", vorher/nachher je 30 s, Zeile in der Zusammenfassung). Test: `BreathRateTests`.
 - Nur am iPhone prüfbar: ob die Messung auf der Brust brauchbar ist (Schwellen `minimumAmplitude` 0,0005 g, Filterfenster).
 - "Biomarker-Ansicht": im Plan 03 nicht als eigene Aufgabe aufgeführt; Biomarker/Trends bestehen (`BiomarkerComparison`, `MetricDetailView`). Nicht angefasst.
+
+## Update: Orb lebendig + Google-Befund (uncommittet, nicht gebaut)
+- `HealthAgeOrb.swift`: Schichten kreisen gegenläufig (0,14/-0,08/0,04 rad/s), Eigendrift (13 s/17 s) ohne Handy, stärkere Atmung (9 s), Töne pulsieren, 60 Einzelpartikel funkeln. Weiter 3200 Partikel, 30 fps, Pfade einmal gebaut. "Bewegung reduzieren"/Hintergrund/nicht sichtbar: statisch. `Format.clock(remaining:)` jetzt nicht mehr privat (CI-Fix).
+- Google-Sync: statisch keine sichere Ursache gefunden. Strenge ist Absicht (Fix05Tests: ein defekter Schlafsatz macht den Abruf ungültig). Auffällig: Zeilen mit Quelle "Pixel Watch" oder fremder Plattform werden bei HRV/Ruhepuls/Energie/Training verworfen, nur Schritte und Schlaf haben den Wearables-Fallback. Status/Fehler zeigt das Profil schon (GoogleStatus, syncNote). Nur am iPhone klärbar.

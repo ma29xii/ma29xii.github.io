@@ -402,10 +402,9 @@ private struct RingMetricCard: View {
     /// Werte mit eigenem Bereich zeigen den Bereichsbalken, Prozentwerte füllen von unten.
     private func capsule(value: Double?) -> some View {
         let parts = value.map(metric.capsule) ?? ("–", "")
-        let outside = value.map { metric.range?.contains($0) == false } ?? false
         let absolute = metric.id == "recovery" || metric.id.hasPrefix("sleep.")
         return VitalCapsule(value: parts.0, unit: parts.1, icon: metric.icon, scale: scaleValue(value),
-                            tint: outside ? Theme.strain : metric.tint, fromBottom: absolute, order: order)
+                            tint: Theme.strain, fromBottom: absolute, order: order)
     }
 
     private func scaleValue(_ value: Double?) -> Double? {

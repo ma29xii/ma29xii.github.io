@@ -59,6 +59,13 @@ enum SettingsID {
     static let consentChat = "privacy.consentChat"
     static let consentChatPhotos = "privacy.consentChatPhotos"
     static let consentFoodPhotos = "privacy.consentFoodPhotos"
+    static let captions = "coach.captions"
+    static let meals = "food.meals"
+    static let fasting = "food.fasting"
+    static let todayFocus = "general.todayFocus"
+    static let vitalsLayout = "general.vitalsLayout"
+    static let ringLayout = "general.ringLayout"
+    static let lastUpdate = "sources.lastUpdate"
 }
 
 struct SettingsEntry: Equatable, Identifiable, Sendable {
@@ -100,7 +107,21 @@ enum SettingsIndex {
         .init(id: SettingsID.consentChatPhotos, title: "Fotos im Chat", section: .privacy,
               keywords: ["Widerrufen", "Freigabe", "Bild"]),
         .init(id: SettingsID.consentFoodPhotos, title: "Fotos beim Essen", section: .privacy,
-              keywords: ["Widerrufen", "Freigabe", "Bild"])
+              keywords: ["Widerrufen", "Freigabe", "Bild"]),
+        .init(id: SettingsID.captions, title: "Untertitel im Anruf", section: .coach,
+              keywords: ["Sprachanruf", "Transkript", "Text"]),
+        .init(id: SettingsID.meals, title: "Mahlzeiten pro Tag", section: .food,
+              keywords: ["OMAD", "One Meal a Day", "Essen"]),
+        .init(id: SettingsID.fasting, title: "Fastenfenster", section: .food,
+              keywords: ["Fasten", "Stunden", "16:8"]),
+        .init(id: SettingsID.todayFocus, title: "Heute: nur das Nächste", section: .general,
+              keywords: ["Fokus", "Kacheln", "Today"]),
+        .init(id: SettingsID.vitalsLayout, title: "Gesundheitswerte", section: .general,
+              keywords: ["Ansicht", "Karten", "Balken", "Kacheln"]),
+        .init(id: SettingsID.ringLayout, title: "Ringdetails", section: .general,
+              keywords: ["Ansicht", "Karten", "Balken", "Kacheln"]),
+        .init(id: SettingsID.lastUpdate, title: "Zuletzt aktualisiert", section: .sources,
+              keywords: ["Abruf", "Sync", "Stand"])
     ]
 
     static func entries(in section: SettingsSection) -> [SettingsEntry] {

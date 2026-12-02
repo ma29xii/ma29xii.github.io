@@ -145,7 +145,7 @@ private struct VitalPill: View {
 
     var body: some View {
         VitalCapsule(value: reading.valueText, unit: reading.unitText, icon: reading.icon,
-                     scale: reading.scaleValue, tint: reading.inRange == false ? Theme.strain : reading.tint,
+                     scale: reading.scaleValue, tint: Theme.strain,
                      order: order)
     }
 }

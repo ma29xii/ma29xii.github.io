@@ -9,14 +9,17 @@ struct FoodHomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var app
     @State private var today = Date.now.startOfDay
+    /// Gewählter Tag; `nil` heißt heute und folgt dem Datumswechsel.
+    @State private var selected: Date?
     @State private var entrance = 0
 
     var body: some View {
         NavigationStack {
-            FoodHomeContent(day: today, entrance: entrance)
+            FoodHomeContent(day: selected ?? today, entrance: entrance) { selected = $0.startOfDay == today ? nil : $0.startOfDay }
                 .navigationTitle("Food")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    ToolbarItem(placement: .topBarLeading) { dayPicker }
                     ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
                 }
         }
@@ -32,6 +35,16 @@ struct FoodHomeView: View {
     }
 
     private func updateDay() { today = Date.now.startOfDay }
+
+    /// Datum wählen: zurück in die Vergangenheit zum Nachtragen, nie in die Zukunft.
+    private var dayPicker: some View {
+        DatePicker("Tag", selection: Binding(
+            get: { selected ?? today },
+            set: { selected = $0.startOfDay == today ? nil : $0.startOfDay }
+        ), in: ...Date.now, displayedComponents: .date)
+            .labelsHidden()
+            .accessibilityIdentifier("food.day")
+    }
 }
 
 enum FoodHomeRoute: Hashable, Identifiable {
@@ -49,6 +62,7 @@ private struct FoodAddRequest: Identifiable {
 private struct FoodHomeContent: View {
     let day: Date
     let entrance: Int
+    let pickDay: (Date) -> Void
     @Query private var entries: [FoodEntry]
     @Query private var water: [FoodWaterEntry]
     @Query private var planned: [FoodPlanItem]
@@ -69,13 +83,16 @@ private struct FoodHomeContent: View {
     @AppStorage(MealPlanSettings.mealsKey) private var mealsPerDay = MealPlanSettings.defaultMeals
     @State private var route: FoodHomeRoute?
     @State private var addRequest: FoodAddRequest?
+    @State private var editing: FoodEntry?
+    @State private var barsVisible = false
     @State private var waterTaps = 0
     @State private var deleteError = false
     @State private var saveError = false
 
-    init(day: Date, entrance: Int) {
+    init(day: Date, entrance: Int, pickDay: @escaping (Date) -> Void) {
         self.day = day
         self.entrance = entrance
+        self.pickDay = pickDay
         let end = Calendar.forma.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86_400)
         _entries = Query(filter: #Predicate<FoodEntry> { $0.date >= day && $0.date < end },
                          sort: \FoodEntry.date, order: .forward)
@@ -109,6 +126,7 @@ private struct FoodHomeContent: View {
                                              kcal: $0.kcal, isPlanned: true))
         }
         let sections = FoodMealDay.sections(rows: mealRows, mealsPerDay: mealsPerDay)
+        let isToday = Calendar.forma.isDateInToday(day)
         let drunk = water.reduce(0) { $0 + $1.milliliters }
         let waterTarget = FoodSettings.waterRange.contains(waterGoal) ? waterGoal : FoodSettings.defaultWaterMl
         let activeFast = fasts.first { $0.end == nil }
@@ -132,11 +150,13 @@ private struct FoodHomeContent: View {
             .formaAppear(index: 0)
             .foodRow(top: Space.s3, bottom: Space.s5)
 
-            FoodDayStrip(waterMl: drunk, waterTarget: waterTarget,
-                         fast: activeFast.map { (start: $0.start, hours: $0.targetHours) },
-                         canRemoveWater: !water.isEmpty,
-                         addWater: addWater, removeWater: removeWater, open: { route = $0 })
-                .foodRow(top: 0, bottom: Space.s3)
+            if isToday {
+                FoodDayStrip(waterMl: drunk, waterTarget: waterTarget,
+                             fast: activeFast.map { (start: $0.start, hours: $0.targetHours) },
+                             canRemoveWater: !water.isEmpty,
+                             addWater: addWater, removeWater: removeWater, open: { route = $0 })
+                    .foodRow(top: 0, bottom: Space.s3)
+            }
 
             FoodRepeatChips(day: day, log: repeatEntry)
                 .foodRow()
@@ -159,6 +179,12 @@ private struct FoodHomeContent: View {
                 }
             }
 
+            FoodDayNutrients(entries: entries)
+                .foodRow(top: Space.s5, bottom: 0)
+
+            FoodWeekStrip(day: day, target: target, pick: pickDay)
+                .foodRow(top: Space.s5, bottom: 0)
+
             FoodDayFooter(weightText: weights.first.map { "\(FoodText.number($0.kilograms, digits: 1)) kg" },
                           open: { route = $0 })
                 .foodRow(top: Space.s5, bottom: Space.s2)
@@ -171,9 +197,16 @@ private struct FoodHomeContent: View {
         .refreshable { await hub.syncAndNotify(background: false) }
         .sensoryFeedback(trigger: entries.count) { old, new in new > old ? .success : nil }
         .sensoryFeedback(.increase, trigger: waterTaps)
-        .safeAreaInset(edge: .bottom) {
-            FoodCaptureField { addRequest = FoodAddRequest(meal: nil, method: $0) }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { old, new in
+            setBars(FoodScrollBars.visible(old: old, new: new, current: barsVisible))
         }
+        .safeAreaInset(edge: .bottom) {
+            if barsVisible {
+                FoodCaptureField { addRequest = FoodAddRequest(meal: nil, method: $0) }
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .onDisappear { app.coachPillVisible = true }
         .navigationDestination(item: $route) { route in
             switch route {
             case .water: FoodWaterView()
@@ -184,6 +217,7 @@ private struct FoodHomeContent: View {
             case .goals: FoodGoalsView(target: target, proteinAuto: current.proteinGrams, carbsAuto: current.carbGrams)
             }
         }
+        .environment(\.foodLogDay, day)
         .sheet(item: $addRequest) { request in
             switch request.method {
             case nil: FoodTrackSheet(meal: request.meal)
@@ -192,6 +226,7 @@ private struct FoodHomeContent: View {
             case .search: FoodScanSheet(startInSearch: true, meal: request.meal)
             }
         }
+        .sheet(item: $editing) { FoodEntryEditSheet(entry: $0) }
         .alert("Eintrag konnte nicht gelöscht werden", isPresented: $deleteError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -226,9 +261,12 @@ private struct FoodHomeContent: View {
                 .foodRow(top: Space.s1, bottom: Space.s1)
         } else {
             let entry = entries.first { Self.entryID($0) == row.id }
-            FoodMealRowView(row: row)
+            Button { editing = entry } label: { FoodMealRowView(row: row) }
+                .buttonStyle(FormaPressStyle(scale: 0.98))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(row.title)
+                .accessibilityHint("Menge ändern")
+                .accessibilityAddTraits(.isButton)
                 .accessibilityValue(spoken(row))
                 .accessibilityIdentifier("food.entry")
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -252,6 +290,13 @@ private struct FoodHomeContent: View {
     }
 
     // MARK: Aktionen
+
+    /// Erfassen-Feld und Coach-Pille erscheinen gemeinsam, nur beim Runterscrollen.
+    private func setBars(_ visible: Bool) {
+        guard visible != barsVisible else { return }
+        withAnimation(reduceMotion ? nil : FormaMotion.appear) { barsVisible = visible }
+        app.coachPillVisible = visible
+    }
 
     private func addWater() {
         let entry = FoodWaterEntry(milliliters: FoodSettings.glassMl)
@@ -280,7 +325,7 @@ private struct FoodHomeContent: View {
 
     private func repeatEntry(_ entry: FoodEntry) {
         do {
-            try FoodEntry.saveChange(in: context) { context.insert(FoodEntry(repeating: entry, at: .now)) }
+            try FoodEntry.saveChange(in: context) { context.insert(FoodEntry(repeating: entry, at: FoodLogDate.timestamp(day: day))) }
         } catch {
             saveError = true
         }

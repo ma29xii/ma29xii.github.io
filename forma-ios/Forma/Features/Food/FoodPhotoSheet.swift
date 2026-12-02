@@ -16,6 +16,7 @@ struct FoodPhotoSheet: View {
     /// Eigene Foto-Freigabe der Essensanalyse, getrennt vom Coach.
     @AppStorage(FoodSettings.photoConsentKey, store: .standard) private var photoConsent = false
     @State private var phase = Phase.idle
+    @Environment(\.foodLogDay) private var logDay
     @State private var photo: UIImage?
     @State private var portions: [FoodPhotoPortion] = []
     @State private var meal: FoodMeal
@@ -275,7 +276,8 @@ struct FoodPhotoSheet: View {
     private func save() {
         let entries = chosen.compactMap { portion in
             portion.nutrients.map {
-                FoodEntry(meal: meal, product: portion.product, amount: portion.grams, in: .base, nutrients: $0)
+                FoodEntry(date: FoodLogDate.timestamp(day: logDay), meal: meal, product: portion.product,
+                          amount: portion.grams, in: .base, nutrients: $0)
             }
         }
         guard entries.count == chosen.count else { return }

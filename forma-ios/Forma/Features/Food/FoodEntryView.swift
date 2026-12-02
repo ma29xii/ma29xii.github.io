@@ -41,6 +41,7 @@ struct FoodEntryView: View {
 
     @Environment(\.modelContext) private var context
     @Environment(DataHub.self) private var hub
+    @Environment(\.foodLogDay) private var logDay
     @FocusState private var editingAmount: Bool
     @State private var amountText: String
     @State private var unit: FoodAmountUnit
@@ -269,7 +270,8 @@ struct FoodEntryView: View {
     private func save() {
         guard !saving, let amount, let nutrients else { return }
         saving = true
-        let entry = FoodEntry(meal: meal, product: product, amount: amount, in: unit, nutrients: nutrients)
+        let entry = FoodEntry(date: FoodLogDate.timestamp(day: logDay), meal: meal, product: product, amount: amount,
+                           in: unit, nutrients: nutrients)
         do {
             try FoodEntry.saveChange(in: context) { context.insert(entry) }
             onSave()

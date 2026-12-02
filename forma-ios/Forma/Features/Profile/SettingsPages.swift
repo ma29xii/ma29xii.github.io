@@ -82,6 +82,17 @@ struct SettingsSourcesPage: View {
                             .font(.formaCaption)
                             .foregroundStyle(status.tone == .problem ? Theme.warning : Theme.textSecondary)
                     }
+                    if case .connected = hub.google, !hub.isSample, let updated = hub.lastUpdate {
+                        HStack {
+                            Text("Zuletzt aktualisiert")
+                            Spacer(minLength: Space.s2)
+                            Text(ProfileText.stamp(updated, now: .now)).foregroundStyle(Theme.textSecondary)
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("settings.sources.lastUpdate")
+                        .id(SettingsID.lastUpdate)
+                    }
                     connectionRows
                 } header: {
                     Text("Datenquelle").formaLabelStyle()
@@ -216,9 +227,19 @@ struct SettingsCoachPage: View {
     var focus: String?
     @AppStorage(CoachNotifier.morningKey) private var morningReport = true
     @AppStorage(CoachNotifier.detailsKey) private var notificationValues = false
+    @AppStorage("forma.coach.captions") private var captions = true
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Untertitel im Anruf", isOn: $captions)
+                    .accessibilityIdentifier("settings.coach.captions")
+                    .id(SettingsID.captions)
+            } header: {
+                Text("Anruf").formaLabelStyle()
+            }
+            .listRowBackground(Theme.card)
+
             Section {
                 Toggle("Coach am Morgen", isOn: $morningReport)
                     .accessibilityIdentifier("profile.notify.morning")
@@ -246,6 +267,8 @@ struct SettingsFoodPage: View {
     @AppStorage("forma.sex") private var sex = BiologicalSex.unknown.rawValue
     @AppStorage(FoodSettings.bodyWeightKey) private var weight = 0.0
     @AppStorage(FoodGoal.heightKey) private var height = 0.0
+    @AppStorage(MealPlanSettings.mealsKey) private var meals = MealPlanSettings.defaultMeals
+    @AppStorage(FoodSettings.fastHoursKey) private var fastHours = 16.0
     @State private var showGoals = false
 
     var body: some View {
@@ -257,6 +280,27 @@ struct SettingsFoodPage: View {
                 }
                 .accessibilityIdentifier("settings.food.goals")
                 .id(SettingsID.foodGoals)
+            }
+            .listRowBackground(Theme.card)
+
+            Section {
+                Picker("Mahlzeiten pro Tag", selection: Binding(
+                    get: { MealPlanSettings.clamp(meals) }, set: { meals = MealPlanSettings.clamp($0) })) {
+                    ForEach(Array(MealPlanSettings.range), id: \.self) { Text(MealPlanSettings.title($0)).tag($0) }
+                }
+                .accessibilityIdentifier("settings.food.meals")
+                .frame(minHeight: 44)
+                .id(SettingsID.meals)
+                Stepper(value: $fastHours, in: FoodSettings.fastRange, step: 1) {
+                    HStack {
+                        Text("Fastenfenster")
+                        Spacer(minLength: Space.s2)
+                        Text("\(Int(fastHours.rounded())) h").foregroundStyle(Theme.textSecondary)
+                    }
+                }
+                .accessibilityIdentifier("settings.food.fasting")
+                .frame(minHeight: 44)
+                .id(SettingsID.fasting)
             }
             .listRowBackground(Theme.card)
         }
@@ -301,6 +345,9 @@ struct SettingsTrainingPage: View {
 struct SettingsGeneralPage: View {
     var focus: String?
     @AppStorage(Calendar.weekStartKey) private var weekStart = Calendar.defaultWeekStart
+    @AppStorage(TodayFocus.key) private var todayFocus = false
+    @AppStorage(HealthMonitor.layoutKey) private var vitalsLayout = MeasurementTileLayout.columns
+    @AppStorage("forma.tiles.ring.layout") private var ringLayout = MeasurementTileLayout.cards
 
     var body: some View {
         Form {
@@ -315,10 +362,32 @@ struct SettingsGeneralPage: View {
                 Text("Allgemein").formaLabelStyle()
             }
             .listRowBackground(Theme.card)
+
+            Section {
+                Toggle("Heute: nur das Nächste", isOn: $todayFocus)
+                    .accessibilityIdentifier("settings.general.todayFocus")
+                    .frame(minHeight: 44)
+                    .id(SettingsID.todayFocus)
+                layoutPicker("Gesundheitswerte", selection: $vitalsLayout, id: "settings.general.vitalsLayout")
+                    .id(SettingsID.vitalsLayout)
+                layoutPicker("Ringdetails", selection: $ringLayout, id: "settings.general.ringLayout")
+                    .id(SettingsID.ringLayout)
+            } header: {
+                Text("Ansicht").formaLabelStyle()
+            }
+            .listRowBackground(Theme.card)
         }
         .formaScreen()
         .navigationTitle(SettingsSection.general.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func layoutPicker(_ title: String, selection: Binding<MeasurementTileLayout>, id: String) -> some View {
+        Picker(title, selection: selection) {
+            ForEach(MeasurementTileLayout.allCases) { Text($0.title).tag($0) }
+        }
+        .accessibilityIdentifier(id)
+        .frame(minHeight: 44)
     }
 }
 

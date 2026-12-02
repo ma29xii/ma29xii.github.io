@@ -228,6 +228,7 @@ struct CoachView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .coachOrbStyleMenu()
         .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: model.messages.isEmpty)
         .accessibilityLabel("Coach anrufen")
         .accessibilityIdentifier("coach.orb")

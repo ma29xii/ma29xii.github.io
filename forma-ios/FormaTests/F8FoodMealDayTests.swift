@@ -77,3 +77,55 @@ final class F8FoodPortionPhotoTests: XCTestCase {
         XCTAssertNil(entry.photoFile)
     }
 }
+
+/// F8: Tageswechsel, Bearbeiten, Schnell-Kalorien, Woche und Scroll-Leisten.
+final class F8FoodTrackingTests: XCTestCase {
+    private let cal = Calendar.forma
+    private let noon = Calendar.forma.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 14, minute: 30)) ?? .now
+
+    func testNewEntryOnAnotherDayKeepsTheClockTime() throws {
+        let past = try XCTUnwrap(cal.date(byAdding: .day, value: -3, to: cal.startOfDay(for: noon)))
+        let stamp = FoodLogDate.timestamp(day: past, now: noon)
+        XCTAssertTrue(cal.isDate(stamp, inSameDayAs: past))
+        XCTAssertEqual(cal.component(.hour, from: stamp), 14)
+        XCTAssertEqual(FoodLogDate.timestamp(day: nil, now: noon), noon)
+        XCTAssertEqual(FoodLogDate.timestamp(day: cal.startOfDay(for: noon), now: noon), noon)
+    }
+
+    func testRescaleScalesAllKnownNutrientsAndIgnoresInvalidAmounts() throws {
+        let entry = try XCTUnwrap(FoodQuickKcalSheet.entry(kcal: 200, name: "x", meal: .snack, date: noon))
+        entry.protein = 10
+        entry.rescale(to: 2)
+        XCTAssertEqual(entry.energy, 400)
+        XCTAssertEqual(entry.protein, 20)
+        XCTAssertNil(entry.fat)
+        entry.rescale(to: 0)
+        entry.rescale(to: .nan)
+        XCTAssertEqual(entry.amount, 2)
+    }
+
+    func testQuickKcalEntryHasOnlyEnergyAndADefaultName() throws {
+        let entry = try XCTUnwrap(FoodQuickKcalSheet.entry(kcal: 350, name: "  ", meal: .lunch, date: noon))
+        XCTAssertEqual(entry.energy, 350)
+        XCTAssertEqual(entry.name, "Schnell-Kalorien")
+        XCTAssertNil(entry.protein)
+        XCTAssertEqual(entry.meal, .lunch)
+    }
+
+    func testWeekHasSevenDaysEndingToday() {
+        let days = FoodWeek.days(endingAt: noon, entries: [(date: noon, kcal: 500), (date: noon, kcal: nil),
+                                                           (date: noon.addingTimeInterval(-86_400), kcal: 300)])
+        XCTAssertEqual(days.count, 7)
+        XCTAssertEqual(days.last?.kcal, 500)
+        XCTAssertEqual(days[5].kcal, 300)
+        XCTAssertEqual(days[0].kcal, 0)
+    }
+
+    func testBarsAppearOnlyWhenScrollingDown() {
+        XCTAssertFalse(FoodScrollBars.visible(old: 0, new: 4, current: true))
+        XCTAssertTrue(FoodScrollBars.visible(old: 100, new: 140, current: false))
+        XCTAssertFalse(FoodScrollBars.visible(old: 140, new: 100, current: true))
+        XCTAssertTrue(FoodScrollBars.visible(old: 140, new: 141, current: true))
+        XCTAssertFalse(FoodScrollBars.visible(old: 140, new: 141, current: false))
+    }
+}

@@ -86,9 +86,9 @@ struct FoodDayHero: View {
     }
 
     /// Ohne bekannten Wert „–“, mit Lücken „≥ n“.
-    static func text(_ sum: FoodSum, shown: Double) -> String {
+    static func text(_ sum: FoodSum, shown: Double, digits: Int = 0) -> String {
         if sum.known == 0 && !sum.complete { return "–" }
-        return (sum.complete ? "" : "≥ ") + FoodText.number(shown)
+        return (sum.complete ? "" : "≥ ") + FoodText.number(shown, digits: digits)
     }
 
     private func caption(left: Double?, over: Bool) -> String {

@@ -187,6 +187,21 @@ final class FoodEntry {
 
     var meal: FoodMeal { FoodMeal(rawValue: mealRaw) ?? .snack }
 
+    /// Menge ändern: alle erfassten Nährwerte rechnen im gleichen Verhältnis mit. Ungültige Mengen ändern nichts.
+    func rescale(to newAmount: Double) {
+        guard amount.isFinite, amount > 0, newAmount.isFinite, newAmount > 0 else { return }
+        let factor = newAmount / amount
+        amount = newAmount
+        energy = energy.map { $0 * factor }
+        protein = protein.map { $0 * factor }
+        carbohydrates = carbohydrates.map { $0 * factor }
+        sugar = sugar.map { $0 * factor }
+        fat = fat.map { $0 * factor }
+        saturatedFat = saturatedFat.map { $0 * factor }
+        fiber = fiber.map { $0 * factor }
+        salt = salt.map { $0 * factor }
+    }
+
     @MainActor
     static func saveChange(in context: ModelContext, _ change: () -> Void) throws {
         // Ausstehende Änderungen anderer Ansichten vor dieser Änderung abschließen.

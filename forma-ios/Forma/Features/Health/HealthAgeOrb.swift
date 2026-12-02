@@ -58,9 +58,9 @@ struct AgeOrb: View {
         let mood = mood
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: paused)) { tick in
             let tilt = paused ? Tilt() : motion.offset(at: tick.date)
-            let breath = paused ? 0 : Self.breath(at: tick.date)
+            let time = paused ? 0 : tick.date.timeIntervalSinceReferenceDate
             Canvas { context, size in
-                Self.draw(in: context, size: size, mood: mood, tilt: tilt, breath: breath)
+                Self.draw(in: context, size: size, mood: mood, tilt: tilt, time: time, live: !paused)
             }
         }
         .onChange(of: paused, initial: true) { motion.setActive(!paused) }
@@ -89,16 +89,54 @@ struct AgeOrb: View {
         /// Wie stark die Schicht atmet.
         var breathing: Double {
             switch self {
-            case .inner: 0.006
-            case .middle: 0.003
-            case .edge: 0.001
+            case .inner: 0.012
+            case .middle: 0.007
+            case .edge: 0.003
             }
         }
+
+        /// Umlaufgeschwindigkeit in rad/s. Innen schneller, gegenläufig: der Schwarm schert langsam gegeneinander.
+        var spin: Double {
+            switch self {
+            case .inner: 0.14
+            case .middle: -0.08
+            case .edge: 0.04
+            }
+        }
+
+        /// Versatz der Eigenbewegung, damit die Schichten nie im Gleichschritt laufen.
+        var phase: Double { Double(rawValue) * 2.1 }
     }
 
+    /// Ruhige Eigenbewegung ohne Handy: zwei langsame, unabhängige Schwingungen (ca. 13 s und 17 s).
+    private static func drift(at time: Double, phase: Double) -> Tilt {
+        Tilt(x: 0.5 * sin(time / 13 * 2 * .pi + phase), y: 0.5 * cos(time / 17 * 2 * .pi + phase * 1.7))
+    }
+
+    /// Wenige helle Partikel funkeln einzeln. Position, Takt und Phase stehen fest, nur die Helligkeit läuft.
+    private struct Sparkle {
+        let x: CGFloat
+        let y: CGFloat
+        let rate: Double
+        let phase: Double
+    }
+
+    private static let sparkles: [[Sparkle]] = {
+        var result = Array(repeating: [Sparkle](), count: Depth.allCases.count)
+        for (index, particle) in particles.enumerated() where particle.tone == 4 && index % 7 == 0 {
+            let depth = Depth(radius: particle.radius).rawValue
+            guard result[depth].count < 20 else { continue }
+            let radius = referenceRadius * CGFloat(particle.radius)
+            result[depth].append(Sparkle(x: radius * CGFloat(cos(particle.angle)),
+                                         y: radius * CGFloat(sin(particle.angle)),
+                                         rate: 0.9 + Double(index % 5) * 0.35, phase: Double(index) * 1.37))
+        }
+        return result
+    }()
+
     /// Ruhiges Atmen, -1...1, ein Zug alle neun Sekunden.
-    private static func breath(at date: Date) -> Double {
-        sin(date.timeIntervalSinceReferenceDate / 9 * 2 * .pi)
+    private static func breathCycle(at time: Double) -> Double {
+        sin(time / 9 * 2 * .pi)
     }
 
     struct Particle: Sendable {
@@ -143,7 +181,8 @@ struct AgeOrb: View {
         return paths
     }()
 
-    private static func draw(in context: GraphicsContext, size: CGSize, mood: OrbMood, tilt: Tilt, breath: Double) {
+    private static func draw(in context: GraphicsContext, size: CGSize, mood: OrbMood, tilt: Tilt, time: Double, live: Bool) {
+        let breath = live ? Self.breathCycle(at: time) : 0
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         let outer = min(size.width, size.height) / 2 - 3
         guard outer > 0 else { return }
@@ -164,13 +203,31 @@ struct AgeOrb: View {
         for depth in Depth.allCases {
             let scale = outer / referenceRadius * (1 + depth.breathing * breath)
             let shift = outer * depth.parallax
+            // Eigenbewegung (Drift) plus Neigung; statisch bei „Bewegung reduzieren“.
+            let ambient = live ? drift(at: time, phase: depth.phase) : Tilt()
+            let offsetX = tilt.x + ambient.x
+            let offsetY = tilt.y + ambient.y
             var layer = context
-            layer.translateBy(x: center.x + shift * tilt.x, y: center.y + shift * tilt.y)
+            layer.translateBy(x: center.x + shift * offsetX, y: center.y + shift * offsetY)
             // Leichte Verformung: der Kreis streckt sich minimal in Neigungsrichtung.
             layer.scaleBy(x: scale * (1 + 0.012 * abs(tilt.x)), y: scale * (1 + 0.012 * abs(tilt.y)))
+            // Umlauf: jede Schicht dreht sich mit eigener Geschwindigkeit, die Kante am langsamsten.
+            layer.rotate(by: .radians(live ? depth.spin * time : 0))
             let paths = particlePaths[depth.rawValue]
             for index in paths.indices where !paths[index].isEmpty {
+                // Die helleren Töne pulsieren leicht, jeder Ton und jede Schicht mit eigenem Takt.
+                layer.opacity = live && index >= 2 ? 0.82 + 0.18 * sin(time * 0.8 + depth.phase + Double(index) * 1.3) : 1
                 layer.fill(paths[index], with: .color(colors[index]))
+            }
+            guard live else { continue }
+            layer.opacity = 1
+            layer.blendMode = .plusLighter
+            let dot = 2.2 / scale
+            for sparkle in sparkles[depth.rawValue] {
+                let glow = max(0, sin(time * sparkle.rate + sparkle.phase))
+                guard glow > 0.05 else { continue }
+                layer.fill(Path(ellipseIn: CGRect(x: sparkle.x - dot / 2, y: sparkle.y - dot / 2, width: dot, height: dot)),
+                           with: .color(mood.rim.opacity(0.9 * glow * glow * glow)))
             }
         }
 

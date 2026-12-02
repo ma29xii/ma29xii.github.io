@@ -1,7 +1,7 @@
 import XCTest
 @testable import Forma
 
-/// Today 5B: Tagesfluss, „Nur das Nächste“, sieben Standardkacheln mit Migration, verzeihende Serie.
+/// Today 5B: Tagesfluss, „Nur das Nächste“, sechs Standardkacheln mit Migration, verzeihende Serie.
 final class TodayFlowTests: XCTestCase {
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -43,11 +43,11 @@ final class TodayFlowTests: XCTestCase {
 
     // MARK: Kacheln
 
-    func testStandardShowsSevenTilesPlusSelfHidingOnes() {
+    func testStandardShowsSixTilesPlusSelfHidingOnes() {
         let visible = Set(TileArrangement<TodayTile>.standard.visible)
-        let seven: Set<TodayTile> = [.healthMonitor, .stress, .energy, .food, .metrics, .sleepPlan, .hydration]
-        XCTAssertTrue(seven.isSubset(of: visible))
-        XCTAssertEqual(visible.subtracting(seven), [.coach, .weekly])
+        let six: Set<TodayTile> = [.healthMonitor, .stress, .energy, .metrics, .sleepPlan, .hydration]
+        XCTAssertTrue(six.isSubset(of: visible))
+        XCTAssertEqual(visible.subtracting(six), [.coach, .weekly])
     }
 
     func testMigrationCopiesCustomArrangementOnceAndLeavesDefaultsAlone() throws {

@@ -47,6 +47,8 @@ final class AppState {
     var showProfile = false
     /// Der Coach-Chat ist als Vollbild offen. Er ist kein Reiter, sondern öffnet über die Eingabe-Pille der Tab-Leiste.
     var showCoach = false
+    /// Die Pille „Frag den Coach“ ist sichtbar. Seiten setzen es auf false, solange sie ganz oben stehen.
+    var coachPillVisible = true
     /// Eine Schnellaktion, die die Wurzel als Nächstes öffnen soll (Kontextmenü der Coach-Pille, „Jetzt“-Streifen).
     var requestedAction: QuickAction?
     /// Die Trainingsseite ist als Blatt aus dem Plus-Menü offen. Dann zeigt sie Live-Training und Zusammenfassung

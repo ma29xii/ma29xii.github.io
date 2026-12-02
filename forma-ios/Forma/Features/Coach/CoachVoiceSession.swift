@@ -13,6 +13,7 @@ final class CoachVoiceSession: CoachCallEngine {
     private(set) var startedAt: Date?
     private(set) var deniedAccess = false
     private(set) var unavailable = false
+    @ObservationIgnored private var isStarting = false
     /// Warum der Anruf von selbst endete (Unterbrechung, Hintergrund); die Ansicht zeigt es einmal.
     var endNotice: String?
     private(set) var reactedAt: Date?
@@ -36,10 +37,16 @@ final class CoachVoiceSession: CoachCallEngine {
     var lastWordAt: Date? { speaker.lastWordAt }
 
     func start() async {
-        guard !isActive else { return }
+        // Doppeltipp: Während die Erlaubnis erfragt wird, ist der Anruf noch nicht aktiv. Ohne diese Sperre starten zwei Anrufe.
+        guard !isActive, !isStarting else { return }
+        isStarting = true
+        defer { isStarting = false }
         deniedAccess = false
         unavailable = false
-        guard await CoachDictation.requestAccess() else { deniedAccess = true; return }
+        let allowed = await CoachDictation.requestAccess()
+        // Die Ansicht kann während der Abfrage geschlossen worden sein (`end()` setzt `isStarting` zurück).
+        guard isStarting else { return }
+        guard allowed else { deniedAccess = true; return }
         startedAt = .now
         endNotice = nil
         watchForInterruptions()
@@ -50,6 +57,7 @@ final class CoachVoiceSession: CoachCallEngine {
 
     /// Auflegen. Mit `notice` sagt die Ansicht danach, warum der Anruf endete.
     func end(notice: String?) {
+        isStarting = false
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
         if let notice { endNotice = notice }
@@ -101,6 +109,8 @@ final class CoachVoiceSession: CoachCallEngine {
     /// Es gibt bewusst kein Hintergrund-Audio (schont Akku und Datenschutz).
     private func watchForInterruptions() {
         let center = NotificationCenter.default
+        for observer in observers { center.removeObserver(observer) }
+        observers = []
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let began = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
             Task { @MainActor in

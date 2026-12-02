@@ -156,8 +156,6 @@ struct TodayView: View {
             return AnyView(StressMonitorCard(signals: signals, history: hub.dashboardHistory(recent: recent)))
         case .energy:
             return AnyView(EnergyTile(signals: signals))
-        case .food:
-            return AnyView(TodayFoodCard(day: snapshot.day).foodSettingsStore().id(hub.isSample))
         case .weekly:
             // Nur im Zeitfenster Sonntagabend bis Montagmittag; sonst nimmt die Karte keinen Platz ein.
             guard let period else { return AnyView(EmptyView()) }

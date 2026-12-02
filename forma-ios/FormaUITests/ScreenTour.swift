@@ -260,7 +260,6 @@ final class ScreenTour: XCTestCase {
             } else { XCTFail("Die Detailseite Stress Monitor fehlt") }
         } else { XCTFail("Der Einstieg für Stress Monitor fehlt") }
         captureDetail("today.energy", title: "Energie", screenshot: "08f Energie")
-        if reveal(el("today.food")) { shot("08g Heutiges Essen") } else { XCTFail("Essensanzeige fehlt") }
         // Wochenrückblick als Story (im Rundgang unabhängig vom Wochentag sichtbar).
         let weekly = el("today.weekly.open")
         if reveal(weekly) {

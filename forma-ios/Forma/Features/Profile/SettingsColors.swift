@@ -49,29 +49,74 @@ enum SettingsColorRole: String, CaseIterable, Identifiable, Sendable {
 struct SettingsColorRows: View {
     private let store = ThemeStore.shared
     @State private var open: SettingsColorRole?
+    @State private var rejected = false
 
     var body: some View {
         let roles = store.roles
         VStack(spacing: 0) {
             ForEach(SettingsColorRole.allCases) { role in
-                Button { open = role } label: {
-                    HStack(spacing: Space.s3) {
-                        Text(role.title).font(.formaRowTitle).foregroundStyle(Theme.textPrimary)
-                        Spacer(minLength: Space.s2)
-                        dots(role, roles)
+                // Der Farbwähler liegt bewusst NEBEN dem Popover: Öffnet er sich aus einem Popover, wird dieses geschlossen,
+                // der Wähler mit ihm abgebaut und die gemischte Farbe nie übernommen.
+                HStack(spacing: Space.s3) {
+                    Button { open = role } label: {
+                        HStack(spacing: Space.s3) {
+                            Text(role.title).font(.formaRowTitle).foregroundStyle(Theme.textPrimary)
+                            Spacer(minLength: Space.s2)
+                            if role == .recovery { dots(role, roles) }
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("settings.color.\(role.rawValue)")
-                .popover(isPresented: isOpen(role)) {
-                    Group {
-                        if role == .recovery { SettingsRecoveryChooser() } else { SettingsSwatches(role: role) }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("settings.color.\(role.rawValue)")
+                    .popover(isPresented: isOpen(role)) {
+                        Group {
+                            if role == .recovery { SettingsRecoveryChooser(rejected: $rejected) } else { SettingsSwatches(role: role) }
+                        }
+                        .presentationCompactAdaptation(.popover)
                     }
-                    .presentationCompactAdaptation(.popover)
+                    if role != .recovery {
+                        ColorPicker("\(role.title) eigene Farbe", selection: freeBinding(role), supportsOpacity: false)
+                            .labelsHidden()
+                            .frame(width: 44, height: 44)
+                            .accessibilityIdentifier("settings.color.\(role.rawValue).free")
+                    }
                 }
+                if role == .recovery, store.overrides.recoveryScheme == .custom { customRecovery }
             }
+        }
+    }
+
+    /// Frei gemischte Farbe der Rolle; wirkt sofort und bleibt gespeichert.
+    private func freeBinding(_ role: SettingsColorRole) -> Binding<Color> {
+        Binding {
+            Color(hex: role.selected(store.roles) ?? 0)
+        } set: { color in
+            store.setColors { role.apply(ThemeOverrides.hex(of: color), to: &$0) }
+        }
+    }
+
+    @ViewBuilder private var customRecovery: some View {
+        ColorPicker("Gut", selection: customBinding(\.high), supportsOpacity: false).frame(minHeight: 44)
+        ColorPicker("Mittel", selection: customBinding(\.mid), supportsOpacity: false).frame(minHeight: 44)
+        ColorPicker("Niedrig", selection: customBinding(\.low), supportsOpacity: false).frame(minHeight: 44)
+        if rejected {
+            Text("Zu ähnlich").font(.formaCaption).foregroundStyle(Theme.warning)
+        } else if ColorRoles.hasLowContrast(store.overrides.recoveryCustom ?? .classic,
+                                            on: ThemeOverrides.hex(of: store.current.card)) {
+            Text("Schwer lesbar").font(.formaCaption).foregroundStyle(Theme.warning)
+        }
+    }
+
+    private func customBinding(_ keyPath: WritableKeyPath<RecoveryPalette, UInt32>) -> Binding<Color> {
+        Binding {
+            Color(hex: (store.overrides.recoveryCustom ?? .classic)[keyPath: keyPath])
+        } set: { color in
+            var next = store.overrides.recoveryCustom ?? .classic
+            next[keyPath: keyPath] = ThemeOverrides.hex(of: color)
+            rejected = !ColorRoles.isAcceptable(next)
+            guard !rejected else { return }
+            store.setColors { $0.recoveryScheme = .custom; $0.recoveryCustom = next }
         }
     }
 
@@ -115,12 +160,6 @@ private struct SettingsSwatches: View {
                 .accessibilityAddTraits(selected == hex ? [.isSelected] : [])
                 .accessibilityIdentifier("theme.\(role.rawValue).\(String(format: "%06X", hex))")
             }
-            ColorPicker("\(role.title) eigene Farbe", selection: Binding(
-                get: { Color(hex: selected) },
-                set: { color in store.setColors { role.apply(ThemeOverrides.hex(of: color), to: &$0) } }
-            ), supportsOpacity: false)
-            .labelsHidden()
-            .frame(width: 44, height: 44)
         }
         .padding(Space.s3)
     }
@@ -129,7 +168,7 @@ private struct SettingsSwatches: View {
 /// Recovery-Ampel: Satz wählen, bei „Eigene“ drei Stufen. Zu ähnliche Stufen werden abgelehnt.
 private struct SettingsRecoveryChooser: View {
     private let store = ThemeStore.shared
-    @State private var rejected = false
+    @Binding var rejected: Bool
 
     var body: some View {
         let scheme = store.overrides.recoveryScheme ?? .classic
@@ -158,31 +197,8 @@ private struct SettingsRecoveryChooser: View {
                 }
             }
             .accessibilityHidden(true)
-            if scheme == .custom {
-                ColorPicker("Gut", selection: customBinding(\.high), supportsOpacity: false)
-                ColorPicker("Mittel", selection: customBinding(\.mid), supportsOpacity: false)
-                ColorPicker("Niedrig", selection: customBinding(\.low), supportsOpacity: false)
-                if rejected {
-                    Text("Zu ähnlich").font(.formaCaption).foregroundStyle(Theme.warning)
-                } else if ColorRoles.hasLowContrast(store.overrides.recoveryCustom ?? .classic,
-                                                    on: ThemeOverrides.hex(of: store.current.card)) {
-                    Text("Schwer lesbar").font(.formaCaption).foregroundStyle(Theme.warning)
-                }
-            }
         }
         .padding(Space.s3)
         .frame(minWidth: 240)
-    }
-
-    private func customBinding(_ keyPath: WritableKeyPath<RecoveryPalette, UInt32>) -> Binding<Color> {
-        Binding {
-            Color(hex: (store.overrides.recoveryCustom ?? .classic)[keyPath: keyPath])
-        } set: { color in
-            var next = store.overrides.recoveryCustom ?? .classic
-            next[keyPath: keyPath] = ThemeOverrides.hex(of: color)
-            rejected = !ColorRoles.isAcceptable(next)
-            guard !rejected else { return }
-            store.setColors { $0.recoveryScheme = .custom; $0.recoveryCustom = next }
-        }
     }
 }

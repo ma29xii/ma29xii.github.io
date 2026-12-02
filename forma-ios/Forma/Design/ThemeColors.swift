@@ -49,9 +49,17 @@ struct ThemeOverrides: Equatable, Sendable {
 
     /// sRGB-Wert einer SwiftUI-Farbe als 0xRRGGBB.
     static func hex(of color: Color) -> UInt32 {
-        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-        UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         func byte(_ value: CGFloat) -> UInt32 { UInt32((min(1, max(0, value)) * 255).rounded()) }
+        // Der Farbwähler liefert Display-P3, Graustufen oder erweitertes sRGB; `getRed` schlägt dort teils fehl (dann Schwarz).
+        // Erst in sRGB umrechnen, dann lesen.
+        let resolved = UIColor(color).resolvedColor(with: .current)
+        if let space = CGColorSpace(name: CGColorSpace.sRGB),
+           let srgb = resolved.cgColor.converted(to: space, intent: .defaultIntent, options: nil),
+           let c = srgb.components, c.count >= 3 {
+            return byte(c[0]) << 16 | byte(c[1]) << 8 | byte(c[2])
+        }
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         return byte(red) << 16 | byte(green) << 8 | byte(blue)
     }
 
