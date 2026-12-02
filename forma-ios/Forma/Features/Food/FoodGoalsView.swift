@@ -22,6 +22,8 @@ struct FoodGoalsView: View {
         let split = FoodMacroGoals.automatic(kcal: target)
         let auto = FoodMacroGoals(protein: proteinAuto ?? split.protein, carbs: carbsAuto ?? split.carbs, fat: split.fat)
         Form {
+            FoodAdaptiveSection()
+
             Section {
                 LabeledContent("Kalorien", value: "\(FoodText.number(target)) kcal")
                 NavigationLink("Körpergröße") { FoodHeightView() }

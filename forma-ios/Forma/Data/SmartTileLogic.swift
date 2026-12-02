@@ -48,7 +48,7 @@ struct SleepDebtInfo: Equatable, Sendable {
     static func make(history: [DayMetrics]) -> SleepDebtInfo? {
         guard ScoreEngine.hasSleepHistory(history) else { return nil }
         let debt = ScoreEngine.sleepDebt(history: history)
-        return SleepDebtInfo(debt: debt, extraTonight: min(debt, 2 * 3600) * 0.25)
+        return SleepDebtInfo(debt: debt, extraTonight: ScoreEngine.debtExtra(debt))
     }
 }
 
@@ -83,7 +83,7 @@ enum GoalStreak {
         if let steps = day.steps,
            let goal = StepGoal.target(on: day.date, history: snapshot.history, recovery: snapshot.recovery,
                                       sleepScore: snapshot.sleepScore,
-                                      sleepDebt: ScoreEngine.sleepDebt(history: snapshot.history),
+                                      sleepDebt: snapshot.sleepDebt,
                                       strainTarget: snapshot.recovery.map { ScoreEngine.target(recovery: $0) },
                                       calendar: calendar),
            steps >= Double(goal) { return true }
@@ -94,9 +94,9 @@ enum GoalStreak {
 
     /// `history` darf heute enthalten. Tage ohne Daten unterbrechen die Serie.
     /// Mit `forgiving` wird ein verpasster Tag verziehen (Schonfreitag, zählt nicht mit, bricht aber nichts ab),
-    /// höchstens einer in sieben Tagen.
+    /// höchstens einer in sieben Tagen. `pausedDays` (Urlaub, Krank) zählen nicht mit und brechen die Serie nicht.
     static func current(endingAt today: Date, history: [DayMetrics], limit: Int = 60,
-                        calendar: Calendar = .forma, forgiving: Bool = false) -> Result {
+                        calendar: Calendar = .forma, forgiving: Bool = false, pausedDays: Set<Date> = []) -> Result {
         let end = calendar.startOfDay(for: today)
         let byDay = Dictionary(history.map { (calendar.startOfDay(for: $0.date), $0) }, uniquingKeysWith: { _, later in later })
         func reachedOn(_ date: Date) -> Bool {
@@ -109,7 +109,9 @@ enum GoalStreak {
         var usedGrace = false
         for offset in 1..<max(2, limit) {
             guard let date = calendar.date(byAdding: .day, value: -offset, to: end) else { break }
-            if reachedOn(date) {
+            if pausedDays.contains(date) {
+                continue
+            } else if reachedOn(date) {
                 count += 1
             } else if forgiving, lastForgiven.map({ offset - $0 >= 7 }) ?? true {
                 lastForgiven = offset

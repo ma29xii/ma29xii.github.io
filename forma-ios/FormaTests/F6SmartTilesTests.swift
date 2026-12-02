@@ -35,7 +35,7 @@ final class F6SmartTilesTests: XCTestCase {
     func testSleepDebtNeedsFourNights() throws {
         XCTAssertNil(SleepDebtInfo.make(history: sleepDays(nights: 3, hours: 6)))
         let info = try XCTUnwrap(SleepDebtInfo.make(history: sleepDays(nights: 7, hours: 6)))
-        XCTAssertEqual(info.debt, 7 * 1.75 * 3600 / 3, accuracy: 1)
+        XCTAssertEqual(info.debt, ScoreEngine.sleepDebtCap, accuracy: 1)   // 7 × 1,75 h Defizit, gedeckelt
         XCTAssertEqual(info.extraTonight, 1800, accuracy: 1)
         XCTAssertTrue(info.hasExtra)
     }

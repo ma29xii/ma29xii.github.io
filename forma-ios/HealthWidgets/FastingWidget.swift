@@ -155,7 +155,7 @@ private struct FastingWidgetView: View {
             timeAndGoal(Text(.currentDate, format: .stopwatch(startingAt: session.start, maxPrecision: .seconds(1))),
                         session: session)
         case nil:
-            Text("–").accessibilityLabel("Fastenstatus nicht verfügbar")
+            Text(WidgetAvailability.storageShared ? "–" : "Nicht verfügbar").accessibilityLabel("Fastenstatus nicht verfügbar")
         }
     }
 

@@ -118,6 +118,8 @@ final class FoodEntry {
     var productSnapshot: Data?
     /// Dateiname des Mahlzeit-Fotos in `FoodPhotoStore`; `nil` ohne Foto (auch bei älteren Einträgen).
     var photoFile: String?
+    /// Reiner Alkohol in Gramm bei Getränken; `nil` sonst (auch bei älteren Einträgen).
+    var alcoholGrams: Double?
 
     init(date: Date = .now, meal: FoodMeal, product: FoodProduct, amount: Double,
          in unit: FoodAmountUnit, nutrients: FoodNutrients) {
@@ -155,6 +157,7 @@ final class FoodEntry {
         self.fiber = entry.fiber
         self.salt = entry.salt
         self.productSnapshot = entry.productSnapshot
+        self.alcoholGrams = entry.alcoholGrams
     }
 
     /// Gleiche Lebensmittel erkennen, auch bei Einträgen ohne Produkt-Snapshot.
@@ -200,6 +203,7 @@ final class FoodEntry {
         saturatedFat = saturatedFat.map { $0 * factor }
         fiber = fiber.map { $0 * factor }
         salt = salt.map { $0 * factor }
+        alcoholGrams = alcoholGrams.map { $0 * factor }
     }
 
     @MainActor

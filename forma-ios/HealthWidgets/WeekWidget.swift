@@ -79,8 +79,9 @@ private struct WeekWidgetView: View {
                 week
                     .privacySensitive()
             } else {
-                Text("Öffne Health")
+                Text(WidgetAvailability.emptyHint)
                     .font(.headline)
+                    .multilineTextAlignment(.center)
             }
         }
         .foregroundStyle(ink)

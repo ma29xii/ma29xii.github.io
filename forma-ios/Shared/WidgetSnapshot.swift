@@ -50,6 +50,13 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     }
 }
 
+/// Ehrlicher Leerzustand der Widgets. Ohne gemeinsamen Speicher (App Group, z. B. beim Sideloaden mit kostenloser Apple-ID)
+/// kann die App nichts an die Widgets geben; das sagen sie, statt leer zu bleiben.
+enum WidgetAvailability {
+    static var storageShared: Bool { WidgetSnapshotStore.shared.fileURL != nil }
+    static var emptyHint: String { storageShared ? "Health öffnen" : "Daten nicht verfügbar – App öffnen" }
+}
+
 struct WidgetSnapshotStore: Sendable {
     static let groupID = "group.com.ma29xii.forma"
     static let widgetKind = "com.ma29xii.forma.today"

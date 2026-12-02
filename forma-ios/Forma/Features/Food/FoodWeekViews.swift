@@ -66,7 +66,8 @@ struct FoodDayNutrients: View {
             ("Zucker", FoodSum(entries.map(\.sugar)), "g"),
             ("Ballaststoffe", FoodSum(entries.map(\.fiber)), "g"),
             ("Salz", FoodSum(entries.map(\.salt)), "g"),
-            ("Ges. Fett", FoodSum(entries.map(\.saturatedFat)), "g")
+            ("Ges. Fett", FoodSum(entries.map(\.saturatedFat)), "g"),
+            ("Alkohol", FoodSum([FoodAlcohol.grams(of: entries)]), "g")
         ]
         // Ohne Eintrag oder ganz ohne Angaben gibt es nichts zu zeigen.
         let shown = list.filter { $0.1.known > 0 }

@@ -163,6 +163,8 @@ struct FoodPhotoPortion: Identifiable {
     let id = UUID()
     let product: FoodProduct
     var grams: Double
+    /// Ursprüngliche Schätzung der KI, um Korrekturen zu merken.
+    let guessedGrams: Double
     var included = true
 
     init?(guess: FoodGuess) {
@@ -175,6 +177,7 @@ struct FoodPhotoPortion: Identifiable {
                                            .carbohydrates: guess.carbs * factor, .fat: guess.fat * factor]),
             perServing: FoodNutrients())
         grams = guess.grams
+        guessedGrams = guess.grams
     }
 
     var nutrients: FoodNutrients? { product.nutrients(for: grams, in: .base) }

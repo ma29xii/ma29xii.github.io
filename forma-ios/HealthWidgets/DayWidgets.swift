@@ -112,10 +112,21 @@ private struct DayWidgetView: View {
     private var style: WidgetStyle { WidgetStyle(renderingMode: renderingMode, showsBackground: !isAccessory && showsBackground) }
 
     var body: some View {
-        content
+        Group {
+            if snapshot == nil { emptyState } else { content }
+        }
             .foregroundStyle(style.ink)
             .privacySensitive()
             .containerBackground(for: .widget) { if !isAccessory { style.background() } }
+    }
+
+    /// Noch keine Daten (oder kein gemeinsamer Speicher): sagen, was zu tun ist, statt Strichen.
+    private var emptyState: some View {
+        Text(WidgetAvailability.emptyHint)
+            .font(.system(isAccessory ? .caption : .footnote, design: .rounded, weight: .semibold))
+            .multilineTextAlignment(.center)
+            .foregroundStyle(style.muted)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder

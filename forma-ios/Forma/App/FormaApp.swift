@@ -19,6 +19,7 @@ struct FormaApp: App {
             BundledKeys.installIfNeeded()
             // Siri-Kurzbefehle mit den aktuellen Parametern bei iOS anmelden.
             HealthShortcuts.updateAppShortcutParameters()
+            BreathNudge.register()
         }
     }
 
@@ -189,8 +190,7 @@ enum BackgroundRefresh {
         guard !FormaApp.isUITest else { return }
         let request = BGAppRefreshTaskRequest(identifier: identifier)
         let now = Date.now
-        guard let start = Calendar.autoupdatingCurrent.nextDate(after: now, matching: DateComponents(hour: 6),
-                                                                matchingPolicy: .nextTime) else { return }
+        guard let start = earliestStart(after: now, calendar: .autoupdatingCurrent) else { return }
         request.earliestBeginDate = start
         let defaults = UserDefaults.standard
         defaults.set(Date.now.timeIntervalSince1970, forKey: attemptKey)
@@ -202,6 +202,16 @@ enum BackgroundRefresh {
             defaults.removeObject(forKey: plannedKey)
             defaults.set(message(for: error), forKey: errorKey)
         }
+    }
+
+    /// Morgens (5 bis 11 Uhr, nach dem Aufwachen) frühestens in 30 Minuten, sonst in höchstens 3 Stunden
+    /// oder zum nächsten Morgen um 5:30. iOS entscheidet nach Nutzung, wann es wirklich weckt; der frühe Termin gibt mehr Chancen.
+    nonisolated static func earliestStart(after now: Date, calendar: Calendar) -> Date? {
+        let hour = calendar.component(.hour, from: now)
+        if (5..<11).contains(hour) { return now.addingTimeInterval(30 * 60) }
+        guard let morning = calendar.nextDate(after: now, matching: DateComponents(hour: 5, minute: 30),
+                                              matchingPolicy: .nextTime) else { return nil }
+        return min(morning, now.addingTimeInterval(3 * 3600))
     }
 
     private static func message(for error: any Error) -> String {

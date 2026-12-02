@@ -30,6 +30,7 @@ enum GoogleHealthMerge {
                      calendar: Calendar, activity: [HourlyMetrics] = []) -> [DayMetrics] {
         let nights = nightsByDay(points[.sleep] ?? [], from: from, until: until, calendar: calendar)
         let workouts = workoutsByDay(points[.exercise] ?? [], from: from, until: until, calendar: calendar)
+        let naps = napsByDay(points[.sleep] ?? [], from: from, until: until, calendar: calendar)
         let byDay = Dictionary(grouping: activity) { calendar.startOfDay(for: $0.start) }
         let vitalKinds: [GoogleHealthKind] = [.hrv, .restingHR, .respiration, .oxygen, .vo2, .temperature]
         let vitals = vitalKinds.map { dailyValues(points[$0] ?? [], kind: $0, calendar: calendar) }
@@ -41,6 +42,7 @@ enum GoogleHealthMerge {
                 day.sleep = night.value
                 day.setOrigins([night.origin], for: .sleep)
             }
+            day.napSeconds = naps[date]
             if let sessions = workouts[date] {
                 day.workouts = sessions.map(\.0)
                 day.setOrigins(sessions.map(\.1), for: .workouts)
@@ -210,6 +212,18 @@ enum GoogleHealthMerge {
             return candidates.filter { $0.value.asleep >= longest * 0.75 }
                 .min { preferredNight($0, over: $1) }
         }
+    }
+
+    /// Summe der Nickerchen pro Tag. Doppelte Aufzeichnungen desselben Nickerchens (mehrere Quellen, gleicher Beginn) zählen einmal.
+    private static func napsByDay(_ points: [GoogleHealthPoint], from: Date, until: Date,
+                                  calendar: Calendar) -> [Date: TimeInterval] {
+        var perStart: [Date: [Date: TimeInterval]] = [:]
+        for case .sleep(let night, _, let nap, _, _) in points {
+            guard nap, night.end >= from, night.end < until, night.asleep > 0 else { continue }
+            let day = calendar.startOfDay(for: night.end)
+            perStart[day, default: [:]][night.start] = max(perStart[day]?[night.start] ?? 0, night.asleep)
+        }
+        return perStart.mapValues { $0.values.reduce(0, +) }
     }
 
     private static func preferredNight(_ lhs: Night, over rhs: Night) -> Bool {

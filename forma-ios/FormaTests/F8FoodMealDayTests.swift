@@ -129,3 +129,131 @@ final class F8FoodTrackingTests: XCTestCase {
         XCTAssertFalse(FoodScrollBars.visible(old: 140, new: 141, current: false))
     }
 }
+
+/// F8: Stammessen nach Mahlzeit.
+final class F8FoodSuggestTests: XCTestCase {
+    private func entry(_ name: String, meal: FoodMeal, day: Int) throws -> FoodEntry {
+        let e = try XCTUnwrap(FoodQuickKcalSheet.entry(kcal: 100, name: name, meal: meal,
+                                                       date: Date(timeIntervalSince1970: 1_800_000_000 + Double(day) * 86_400)))
+        return e
+    }
+
+    func testBreakfastFavouritesComeFirstThenTheRest() throws {
+        let entries = [try entry("Müsli", meal: .breakfast, day: 1), try entry("Pasta", meal: .dinner, day: 2),
+                       try entry("Pasta", meal: .dinner, day: 3), try entry("Pasta", meal: .dinner, day: 4)]
+        let result = FoodTracking.frequent(entries, for: .breakfast, limit: 4)
+        XCTAssertEqual(result.map(\.name), ["Müsli", "Pasta"])
+        XCTAssertEqual(FoodTracking.frequent(entries, for: .breakfast, limit: 1).map(\.name), ["Müsli"])
+    }
+}
+
+/// F8: adaptiver Energiebedarf.
+final class F8FoodAdaptiveTests: XCTestCase {
+    private let cal = Calendar.forma
+    private let now = Calendar.forma.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 9)) ?? .now
+
+    private func day(_ back: Int) -> Date { cal.date(byAdding: .day, value: -back, to: cal.startOfDay(for: now)) ?? now }
+
+    func testStableWeightMeansIntakeEqualsDemand() throws {
+        let weights = (1...20).map { (date: day($0), kg: 80.0) }
+        let intake = (1...20).map { (day: day($0), kcal: 2_400.0) }
+        let estimate = try XCTUnwrap(FoodAdaptive.estimate(weights: weights, intake: intake, now: now))
+        XCTAssertEqual(estimate.tdee, 2_400, accuracy: 1)
+        XCTAssertEqual(estimate.weeklyChangeKg, 0, accuracy: 0.001)
+    }
+
+    func testLosingWeightRaisesDemandAboveIntake() throws {
+        let weights = (1...20).map { (date: day($0), kg: 80.0 + Double($0) * 0.05) }
+        let intake = (1...20).map { (day: day($0), kcal: 2_000.0) }
+        let estimate = try XCTUnwrap(FoodAdaptive.estimate(weights: weights, intake: intake, now: now))
+        XCTAssertLessThan(estimate.weeklyChangeKg, 0)
+        XCTAssertGreaterThan(estimate.tdee, 2_000)
+    }
+
+    func testTooLittleDataGivesNoEstimateAndProgress() {
+        let weights = (1...3).map { (date: day($0), kg: 80.0) }
+        let intake = (1...4).map { (day: day($0), kcal: 2_000.0) }
+        XCTAssertNil(FoodAdaptive.estimate(weights: weights, intake: intake, now: now))
+        let progress = FoodAdaptive.progress(weights: weights, intake: intake, now: now)
+        XCTAssertEqual(progress.loggedDays, 4)
+        XCTAssertEqual(progress.weighIns, 3)
+    }
+
+    func testIncompleteDaysDoNotCount() {
+        let weights = (1...20).map { (date: day($0), kg: 80.0) }
+        let intake = (1...20).map { (day: day($0), kcal: 300.0) }
+        XCTAssertNil(FoodAdaptive.estimate(weights: weights, intake: intake, now: now))
+    }
+
+    func testTargetAppliesGoalAndRoundsAndWeeklyLimit() {
+        XCTAssertEqual(FoodAdaptive.target(tdee: 2_503, weeklyGoalKg: -0.5), 1_950)
+        XCTAssertEqual(FoodAdaptive.target(tdee: 1_300, weeklyGoalKg: -0.5), 1_200)
+        XCTAssertTrue(FoodAdaptive.canApply(lastApplied: nil, now: now))
+        XCTAssertFalse(FoodAdaptive.canApply(lastApplied: now.addingTimeInterval(-3 * 86_400), now: now))
+        XCTAssertTrue(FoodAdaptive.canApply(lastApplied: now.addingTimeInterval(-8 * 86_400), now: now))
+    }
+}
+
+/// F8: Alkohol-Tracking.
+final class F8FoodAlcoholTests: XCTestCase {
+    func testBeerHasAboutThirteenGramsAlcohol() {
+        XCTAssertEqual(FoodAlcohol.presets[0].grams, 13, accuracy: 0.1)
+        XCTAssertEqual(FoodAlcohol.grams(milliliters: -5, abv: 5), 0)
+    }
+
+    func testEntryKeepsAlcoholAndDaySumAdds() throws {
+        let beer = try XCTUnwrap(FoodAlcohol.entry(FoodAlcohol.presets[0], meal: .dinner, date: .now))
+        let wine = try XCTUnwrap(FoodAlcohol.entry(FoodAlcohol.presets[1], meal: .dinner, date: .now))
+        XCTAssertEqual(beer.energy, 140)
+        XCTAssertEqual(FoodAlcohol.grams(of: [beer, wine]), beer.alcoholGrams! + wine.alcoholGrams!, accuracy: 0.001)
+        beer.rescale(to: 2)
+        XCTAssertEqual(beer.alcoholGrams ?? 0, FoodAlcohol.presets[0].grams * 2, accuracy: 0.001)
+    }
+}
+
+/// F8: gemerkte Korrekturen der Foto-Schätzung.
+final class F8FoodCorrectionsTests: XCTestCase {
+    private func defaults() -> UserDefaults {
+        let suite = UserDefaults(suiteName: "f8.corrections." + UUID().uuidString) ?? .standard
+        return suite
+    }
+
+    func testRemembersAndSmoothsCorrections() {
+        let d = defaults()
+        FoodCorrections.remember(name: "Reis ", guessed: 100, chosen: 150, defaults: d)
+        XCTAssertEqual(FoodCorrections.adjusted(200, name: "reis", defaults: d), 300)
+        FoodCorrections.remember(name: "Reis", guessed: 100, chosen: 100.0 * 1.0, defaults: d)
+        XCTAssertEqual(FoodCorrections.ratio(for: "Reis", defaults: d), 1.5)
+    }
+
+    func testIgnoresTinyAndInvalidCorrections() {
+        let d = defaults()
+        FoodCorrections.remember(name: "Brot", guessed: 100, chosen: 102, defaults: d)
+        FoodCorrections.remember(name: "Brot", guessed: 0, chosen: 50, defaults: d)
+        XCTAssertNil(FoodCorrections.ratio(for: "Brot", defaults: d))
+        XCTAssertEqual(FoodCorrections.adjusted(80, name: "Brot", defaults: d), 80)
+    }
+}
+
+/// F8: Speisekarten-Modus ordnet nach Rest-Budget.
+final class F8FoodMenuTests: XCTestCase {
+    private func dish(_ name: String, kcal: Double) throws -> FoodPhotoPortion {
+        try XCTUnwrap(FoodPhotoPortion(guess: FoodGuess(name: name, grams: 300, kcal: kcal, protein: 10, carbs: 10, fat: 5, confidence: 0.8)))
+    }
+
+    func testFittingDishesComeFirstClosestToTheRest() throws {
+        let list = [try dish("Salat", kcal: 300), try dish("Burger", kcal: 900), try dish("Pasta", kcal: 650), try dish("Suppe", kcal: 200)]
+        XCTAssertEqual(FoodMenu.ranked(list, remainingKcal: 700).map(\.product.name), ["Pasta", "Salat", "Suppe", "Burger"])
+        XCTAssertEqual(FoodMenu.ranked(list, remainingKcal: nil).map(\.product.name), ["Salat", "Burger", "Pasta", "Suppe"])
+        XCTAssertEqual(FoodMenu.ranked(list, remainingKcal: -50).map(\.product.name), ["Salat", "Burger", "Pasta", "Suppe"])
+    }
+}
+
+final class F8FoodWeightMergeTests: XCTestCase {
+    func testOwnWeighInWinsOverHealthKitOnTheSameDay() {
+        let day = Calendar.forma.startOfDay(for: Date(timeIntervalSince1970: 1_800_000_000))
+        let merged = FoodAdaptive.merged(manual: [(date: day, kg: 80)],
+                                         healthKit: [(date: day.addingTimeInterval(3_600), kg: 81), (date: day.addingTimeInterval(-86_400), kg: 82)])
+        XCTAssertEqual(merged.map(\.kg), [80, 82])
+    }
+}

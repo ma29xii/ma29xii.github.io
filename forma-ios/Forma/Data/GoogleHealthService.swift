@@ -106,6 +106,8 @@ final class GoogleHealthService: GoogleHealthImporting {
         /// Bei einem Schrittfehler kann Energie trotzdem gegen die gespeicherte Schrittquelle ausgewählt werden.
         var unpairedEnergy: [GoogleHealthPoint]? = nil
         var issue: GoogleHealthError? = nil
+        /// Anzahl der verwertbaren Datensätze je Abruf, für die Diagnose im Profil.
+        var counts: [GoogleHealthKind: Int] = [:]
     }
 
     private struct Configuration {
@@ -328,7 +330,8 @@ final class GoogleHealthService: GoogleHealthImporting {
                                                    calendar: calendar, activity: activity),
                       hours: imported[.steps] == nil ? nil : activity,
                       pulses: pulses, failed: failed,
-                      unpairedEnergy: imported[.steps] == nil ? imported[.energy] : nil)
+                      unpairedEnergy: imported[.steps] == nil ? imported[.energy] : nil,
+                      counts: imported.mapValues(\.count))
     }
 
     func loadPulse(from: Date, until: Date, calendar: Calendar) async throws -> [HourlyMetrics] {
@@ -386,7 +389,21 @@ final class GoogleHealthService: GoogleHealthImporting {
             hadUnsupportedSource = true
         }
         // Der Google-Wearables-Stream ersetzt die leeren Rohdaten für diesen Zeitraum.
-        let result = try await readPoints(kind, reconciledWearables: true) { try await fetch(true, $0) }
+        var result: [GoogleHealthPoint] = []
+        var reconcileError: (any Error)?
+        do {
+            result = try await readPoints(kind, reconciledWearables: true) { try await fetch(true, $0) }
+        } catch let error where kind == .sleep && !(error is CancellationError) {
+            reconcileError = error
+        }
+        // Schlaf ist nie doppelt zählbar (eine Nacht pro Tag): Bleibt nur eine Quelle, die der Filter nicht kennt
+        // (z. B. Pixel Watch, Health Connect), zählt sie lieber als gar kein Schlaf.
+        if kind == .sleep, result.isEmpty,
+           let lenient = try? await readPoints(kind, reconciledWearables: true, fetch: { try await fetch(false, $0) }),
+           !lenient.isEmpty {
+            return lenient
+        }
+        if let reconcileError { throw reconcileError }
         if hadUnsupportedSource && result.isEmpty { throw GoogleHealthError.unsupportedSource }
         return result
     }

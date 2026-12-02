@@ -14,6 +14,9 @@ struct TodayView: View {
     @State private var headerWidth: CGFloat = 358
     @AppStorage(TodayFocus.key) private var focusMode = false
     @State private var riverDetail: DayRiverModel.Kind?
+    @AppStorage(DayModeStore.key) private var modeLog = ""
+    /// Gewählter Tag; `nil` ist heute.
+    @State private var selectedDay: Date?
 
     init() { TodayTile.migrateStorage() }
 
@@ -26,6 +29,8 @@ struct TodayView: View {
             .navigationTitle(showsTitle ? "Today" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) { dayPicker }
+                ToolbarItem(placement: .topBarTrailing) { modeMenu }
                 ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
             }
             .navigationDestination(for: RingKind.self) { kind in
@@ -55,6 +60,29 @@ struct TodayView: View {
         }
     }
 
+    private var dayImages: SnapshotDayImages { SnapshotDayImages(hub: hub) }
+
+    private var dayModeLog: DayModeLog { DayModeLog(encoded: modeLog) }
+
+    private var modeMenu: some View {
+        let current = dayModeLog.mode(on: .now)
+        return Menu {
+            Picker("Modus", selection: Binding(get: { current }, set: { DayModeStore.set($0) })) {
+                ForEach(DayMode.allCases) { mode in Label(mode.title, systemImage: mode.systemImage).tag(mode) }
+            }
+        } label: {
+            Image(systemName: current.systemImage).frame(width: 44, height: 44)
+        }
+        .accessibilityLabel("Modus")
+        .accessibilityValue(current.title)
+        .accessibilityIdentifier("today.daymode")
+    }
+
+    private var dayPicker: some View {
+        let today = Date.now.startOfDay
+        return DayPicker(selection: $selectedDay, today: today, oldest: dayImages.oldest ?? today)
+    }
+
     private var canOpenMorningBriefing: Bool {
         !FormaApp.isUITest && app.launchReady && scenePhase == .active && app.selectedTab == .today
             && !app.showProfile && !app.showCoach && !app.trainingHomeOpen && app.liveWorkout == nil
@@ -68,10 +96,13 @@ struct TodayView: View {
     private func dashboard(at now: Date) -> some View {
         let today = now.startOfDay
         let recent = hub.days
-        let day = recent.last { $0.date == today } ?? DayMetrics(date: today)
+        let shown = DayPickerRules.shown(selectedDay, today: today, oldest: dayImages.oldest ?? today)
+        let isToday = shown == today
+        let mode = dayModeLog.mode(on: shown)
+        let day = dayImages.metrics(on: shown) ?? DayMetrics(date: shown)
         let snapshot = DashboardDay(day: day, history: recent)
         let period = WeeklyInsight.displayPeriod(at: now)
-        let hours = hub.isSample ? HourlyMetrics.samples(for: day) : hub.hours
+        let hours = hub.isSample ? HourlyMetrics.samples(for: day) : (isToday ? hub.hours : [])
         let signals = DaySignals(day: day, hours: hours, history: snapshot.history)
 
         return ScrollView {
@@ -89,11 +120,19 @@ struct TodayView: View {
                         }
                     }
                     .padding(.bottom, Space.s2)
-                if focusMode {
+                if let note = mode.note {
+                    Label(note, systemImage: mode.systemImage)
+                        .font(.formaCaptionStrong)
+                        .foregroundStyle(Theme.textSecondary)
+                        .accessibilityIdentifier("today.daymode.note")
+                }
+                if isToday && focusMode && !mode.pausesGoals {
                     TodayNextOnly(bedtime: nextBedtime(at: now),
-                                  streakDays: GoalStreak.current(endingAt: now, history: recent, forgiving: true).days)
+                                  streakDays: GoalStreak.current(
+                                    endingAt: now, history: recent, forgiving: true,
+                                    pausedDays: dayModeLog.pausedDays(from: today.adding(days: -60), to: today)).days)
                 } else {
-                    NextActionStrip()
+                    if isToday && !mode.pausesGoals { NextActionStrip() }
                     DayRiver(signals: signals, now: now) { kind in
                         if kind == .meal { app.selectTab(.food) } else { riverDetail = kind }
                     }
@@ -160,6 +199,8 @@ struct TodayView: View {
             // Nur im Zeitfenster Sonntagabend bis Montagmittag; sonst nimmt die Karte keinen Platz ein.
             guard let period else { return AnyView(EmptyView()) }
             return AnyView(WeeklyRecapLink(period: period).transition(.opacity))
+        case .mission:
+            return AnyView(WeeklyMissionCard(days: hub.days, now: .now))
         case .morningBriefing:
             return AnyView(MorningBriefingTile { briefing = MorningBriefing(day: Date.now.startOfDay) })
         case .metrics:
@@ -208,7 +249,7 @@ struct TodayView: View {
     /// Bei großer Schrift steht Recovery allein oben und die Kapseln darunter, statt alles zu stauchen.
     @ViewBuilder private func header(_ snapshot: DashboardDay) -> some View {
         let stacked = Self.stacksHeader(width: headerWidth, largeText: typeSize >= .xxLarge)
-        let debt = snapshot.day.sleep == nil ? nil : Self.debtNote(ScoreEngine.sleepDebt(history: snapshot.history))
+        let debt = snapshot.day.sleep == nil ? nil : Self.debtNote(snapshot.sleepDebt)
         let strain = side(.strain, snapshot, band: snapshot.recovery.map { ScoreEngine.target(recovery: $0) },
                           note: nil, delay: 0.08)
         let recovery = gauge(.recovery, snapshot) {
@@ -323,7 +364,7 @@ struct TodayView: View {
 
     /// Schritte als Halbkreis aus Strichen: gefüllt bis zum Tagesziel vom Coach; ohne Ziel nur der Wert.
     private func steps(_ snapshot: DashboardDay, hours: [HourlyMetrics]) -> some View {
-        let goal = hub.stepGoalToday
+        let goal = dayModeLog.mode(on: snapshot.day.date).pausesGoals ? nil : hub.stepGoalToday
         let value = snapshot.day.steps
         return NavigationLink {
             StepsDetail(snapshot: snapshot, hours: hours)

@@ -79,6 +79,7 @@ private struct FoodHomeContent: View {
     @AppStorage(FoodSettings.proteinGoalKey) private var proteinGoal = 0.0
     @AppStorage(FoodSettings.carbsGoalKey) private var carbsGoal = 0.0
     @AppStorage(FoodSettings.fatGoalKey) private var fatGoal = 0.0
+    @AppStorage(FoodSettings.adaptiveTargetKey) private var adaptiveTarget = 0.0
     @AppStorage(FoodSettings.waterGoalKey) private var waterGoal = FoodSettings.defaultWaterMl
     @AppStorage(MealPlanSettings.mealsKey) private var mealsPerDay = MealPlanSettings.defaultMeals
     @State private var route: FoodHomeRoute?
@@ -112,7 +113,8 @@ private struct FoodHomeContent: View {
 
     var body: some View {
         let current = goal
-        let target = current.target
+        // Ein übernommenes, angepasstes Ziel geht vor der Rechnung aus Profil und Aktivität.
+        let target = adaptiveTarget > 0 ? adaptiveTarget : current.target
         let macroGoals = FoodMacroGoals.resolve(kcal: target, protein: proteinGoal, carbs: carbsGoal, fat: fatGoal)
         // Eigene Ziele aus „Ziele“ gehen vor; sonst die berechneten aus Gewicht und Kalorienziel.
         let goals = FoodMacroGoals(protein: proteinGoal > 0 ? proteinGoal : current.proteinGrams,
@@ -163,6 +165,9 @@ private struct FoodHomeContent: View {
 
             ForEach(sections) { section in
                 FoodMealHeader(section: section) { addRequest = FoodAddRequest(meal: section.meal) }
+                    .contextMenu {
+                        Button { copyMeal(section.meal) } label: { Label("Von gestern übernehmen", systemImage: "doc.on.doc") }
+                    }
                     .foodRow(top: Space.s5, bottom: Space.s1)
                 if section.rows.isEmpty {
                     Button { addRequest = FoodAddRequest(meal: section.meal) } label: {
@@ -218,6 +223,7 @@ private struct FoodHomeContent: View {
             }
         }
         .environment(\.foodLogDay, day)
+        .environment(\.foodRemainingKcal, FoodSum(entries.map(\.energy)).remaining(of: target))
         .sheet(item: $addRequest) { request in
             switch request.method {
             case nil: FoodTrackSheet(meal: request.meal)
@@ -323,9 +329,31 @@ private struct FoodHomeContent: View {
         do { try FoodPlanStore.log([item], in: context) } catch { saveError = true }
     }
 
-    private func repeatEntry(_ entry: FoodEntry) {
+    /// Standard bei Yazio und MyFitnessPal: die gleiche Mahlzeit von gestern noch einmal eintragen.
+    private func copyMeal(_ meal: FoodMeal) {
+        let from = day.adding(days: -1)
+        let end = day
+        let raw = meal.rawValue
+        let descriptor = FetchDescriptor<FoodEntry>(predicate: #Predicate { $0.date >= from && $0.date < end && $0.mealRaw == raw },
+                                                    sortBy: [SortDescriptor(\.date)])
         do {
-            try FoodEntry.saveChange(in: context) { context.insert(FoodEntry(repeating: entry, at: FoodLogDate.timestamp(day: day))) }
+            let previous = try context.fetch(descriptor)
+            guard !previous.isEmpty else { return }
+            try FoodEntry.saveChange(in: context) {
+                for entry in previous { context.insert(FoodEntry(repeating: entry, at: FoodLogDate.timestamp(day: day))) }
+            }
+        } catch {
+            saveError = true
+        }
+    }
+
+    private func repeatEntry(_ entry: FoodEntry, in meal: FoodMeal?) {
+        do {
+            try FoodEntry.saveChange(in: context) {
+                let copy = FoodEntry(repeating: entry, at: FoodLogDate.timestamp(day: day))
+                if let meal { copy.mealRaw = meal.rawValue }
+                context.insert(copy)
+            }
         } catch {
             saveError = true
         }

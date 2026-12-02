@@ -35,7 +35,22 @@ final class DataHub {
     private var storedDays: [DayMetrics] = []
     private var archivedDays: [CivilDay: DayMetrics] = [:]
     private var displayTimeZone: TimeZone?
-    var longDays: [DayMetrics] {
+    /// Apple-Health-Werte als zweite Quelle. Sie füllen nur, was Google für einen Tag nicht liefert.
+    private(set) var healthKitDays: [DayMetrics] = []
+    @ObservationIgnored private let healthKit = HealthKitSource()
+    var longDays: [DayMetrics] { HealthKitOverlay.fill(googleDays, with: isSample ? [] : healthKitDays) }
+
+    /// Gewichtsreihe aus Apple Health (21 Tage), älteste zuerst. Leer, solange HealthKit nicht freigegeben ist.
+    private(set) var healthKitWeights: [WeightPoint] = []
+
+    func refreshHealthKit() async {
+        guard !isSample, !isUITest else { return }
+        healthKitWeights = await healthKit.weights(days: 21, now: now())
+        let loaded = await healthKit.load(days: 60, calendar: calendar(), now: now())
+        if loaded != healthKitDays { healthKitDays = loaded }
+    }
+
+    private var googleDays: [DayMetrics] {
         let calendar = calendar()
         if isSample {
             let today = calendar.startOfDay(for: now())
@@ -57,6 +72,8 @@ final class DataHub {
     @ObservationIgnored private var widgetDeletionPending = false
     private(set) var revocationStatus: GoogleRevocation?
     private(set) var lastBackgroundIssue: String?
+    /// „Schlaf 7 · Schritte 120 …“ vom letzten Abruf der aktuellen Tage; leer, solange nichts abgerufen wurde.
+    private(set) var importCounts: String?
     private(set) var notificationIssue: String?
     var syncNote: String? {
         let notes = [localCopyNote, widgetCopyNote, revocationStatus?.notice, syncWarning, notificationIssue, lastBackgroundIssue]
@@ -134,6 +151,7 @@ final class DataHub {
             lastBackgroundSync = defaults.object(forKey: "forma.google.lastBackgroundSync") as? Date
             lastBackgroundAttempt = defaults.object(forKey: "forma.google.lastBackgroundAttempt") as? Date
             lastBackgroundIssue = defaults.string(forKey: "forma.google.lastBackgroundIssue")
+            importCounts = defaults.string(forKey: "forma.google.lastCounts")
         }
         showPreferredSource()
         if manageSystemState, !isUITest, isSample || accountID == nil {
@@ -294,6 +312,8 @@ final class DataHub {
         lastBackgroundAttempt = nil
         defaults.removeObject(forKey: "forma.google.lastBackgroundSync")
         defaults.removeObject(forKey: "forma.google.lastBackgroundAttempt")
+        defaults.removeObject(forKey: "forma.google.lastCounts")
+        importCounts = nil
     }
 
     @discardableResult
@@ -396,7 +416,7 @@ final class DataHub {
         guard let day = recent.last else { return nil }
         let snapshot = DashboardDay(day: day, history: Array(recent.dropLast()))
         return StepGoal.target(on: day.date, history: snapshot.history, recovery: snapshot.recovery,
-                               sleepScore: snapshot.sleepScore, sleepDebt: ScoreEngine.sleepDebt(history: snapshot.history),
+                               sleepScore: snapshot.sleepScore, sleepDebt: snapshot.sleepDebt,
                                strainTarget: snapshot.recovery.map { ScoreEngine.target(recovery: $0) }, calendar: calendar())
     }
 
@@ -411,6 +431,13 @@ final class DataHub {
             return includingFormaWorkouts(SyncStore.normalized([], today: today, keepDays: 30, calendar: calendar))
         }
         return includingFormaWorkouts(recent)
+    }
+
+    /// Alle bekannten Tage für den Tageswähler: Archiv (ältere Tage) plus die gespeicherten letzten Monate.
+    var imageDays: [DayMetrics] {
+        let recent = longDays
+        let older = archivedDays.values.filter { day in recent.first.map { day.date < $0.date } ?? true }
+        return includingFormaWorkouts(older.sorted { $0.date < $1.date } + recent)
     }
 
     func dashboardHistory(recent: [DayMetrics]) -> [DayMetrics] {
@@ -626,6 +653,7 @@ final class DataHub {
     }
 
     func refreshOnOpen() async {
+        Task { await refreshHealthKit() }
         guard let checked = latestRecentCheck, !isSample else {
             await syncAndNotify(background: false)
             return
@@ -966,6 +994,8 @@ final class DataHub {
         lastUpdate = updated
         localCopyNote = nil
         if updatesCurrent {
+            importCounts = Self.countSummary(imported.counts, failed: imported.failed)
+            defaults.set(importCounts, forKey: "forma.google.lastCounts")
             latestRecentCheck = checkTime
             recentFailed = failed
             recentPulseFailed = pulseFailed
@@ -1018,6 +1048,14 @@ final class DataHub {
         let titles = (failed.map(\.title) + (pulseFailed ? ["Tagespuls"] : [])).sorted().joined(separator: ", ")
         let reason = issue?.errorDescription ?? "Ein Teil der Daten konnte gerade nicht geladen werden."
         return "\(reason) Betroffen: \(titles)."
+    }
+
+    private static func countSummary(_ counts: [GoogleHealthKind: Int], failed: Set<MetricSeries>) -> String {
+        GoogleHealthKind.dailyImport.map { kind in
+            let title = kind.series?.title ?? "Puls"
+            if let series = kind.series, failed.contains(series) { return "\(title) Fehler" }
+            return "\(title) \(counts[kind] ?? 0)"
+        }.joined(separator: " · ")
     }
 
     private static func message(for error: any Error) -> String {

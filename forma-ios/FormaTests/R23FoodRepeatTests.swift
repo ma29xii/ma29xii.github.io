@@ -2,7 +2,7 @@ import XCTest
 @testable import Forma
 
 final class R23FoodRepeatTests: XCTestCase {
-    func testYesterdayAndFiveMostFrequentFromFourteenCompleteDays() {
+    func testYesterdayAndFourMostFrequentFromFourteenCompleteDays() {
         let today = Date(timeIntervalSince1970: 1_795_000_000).startOfDay
         func entry(_ name: String, _ day: Int, _ hour: Int) -> FoodEntry {
             makeEntry(name, at: today.adding(days: day).addingTimeInterval(Double(hour) * 3_600))
@@ -14,10 +14,10 @@ final class R23FoodRepeatTests: XCTestCase {
                                    entry("Brot", -2, 10), entry("Brot", -4, 10), entry("Reis", -2, 9),
                                    entry("Reis", -4, 9), entry("Joghurt", -5, 9), entry("Banane", -6, 10),
                                    entry("Heute", 0, 8), entry("Zu alt", -15, 20), entry("Zu alt", -16, 8)]
-        let suggestions = FoodRepeatSuggestions(entries: Array(history.reversed()), day: today)
+        let suggestions = FoodRepeatSuggestions(entries: Array(history.reversed()), day: today, meal: .dinner)
 
         XCTAssertEqual(suggestions.yesterday.map(\.name), ["Apfel", "Hafer"])
-        XCTAssertEqual(suggestions.frequent.map(\.name), ["Hafer", "Apfel", "Brot", "Reis", "Joghurt"])
+        XCTAssertEqual(suggestions.frequent.map(\.name), ["Hafer", "Apfel", "Brot", "Reis"])
         XCTAssertTrue(suggestions.frequent.first === newest)
     }
 

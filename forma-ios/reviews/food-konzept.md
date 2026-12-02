@@ -49,3 +49,7 @@ Tippen auf „Essen hinzufügen“ oder „+“ öffnet Scannen / Foto / Suchen;
 - Portionsregler 0,5 bis 2 in Vierteln mit Rast-Haptik in `FoodEntryView` (`FoodPortion`).
 - Tests: `F8FoodMealDayTests` (Mahlzeiten, Summen, Portion, Foto speichern/löschen, Hauptmahlzeit). `ScreenTour`: Food-Teil auf Erfassen-Feld und „+“ umgestellt.
 - Offen: Kompilieren und CI-Screenshots; Geisterkarten des Coach-Plans laufen weiter über `FoodPlanItem`; die Hintergrundfarbe aus dem Foto und der Karten-Übergang (`matchedGeometryEffect`) fehlen noch; `FoodLogView`/`FoodHabitViews` (Altlast) nicht gelöscht.
+
+## B3 Konkurrenz-Check Food (aus Wissen, nicht live recherchiert)
+Standard bei MyFitnessPal, Yazio, Cronometer, MacroFactor, Cal AI: Foto-Logging, Barcode, Rezepte, Einkaufsliste, Makros, Wasser/Fasten, Wochenansicht, Tage nachtragen, Mahlzeit von gestern kopieren, adaptives Ziel (MacroFactor), Mikronährstoffe (Cronometer).
+Jetzt in Forma: alles bis auf drei. Neu gebaut: „Von gestern übernehmen“ (Langdruck auf die Mahlzeit). Offen: Mikronährstoffe über Zucker/Ballaststoffe/Salz hinaus (Datenquelle fehlt), Export (CSV), Mahlzeiten-Erinnerungen.

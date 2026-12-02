@@ -77,6 +77,10 @@ private struct QuickActionFlow: ViewModifier {
         switch request {
         case .startTraining: startTraining(freeIfNoRoutine: true)
         case .scanFood: destination = .scan
+        case .logMeal: destination = .track
+        case .logCaffeine: destination = .caffeine
+        case .logWeight: destination = .weight
+        case .breathe: destination = .breathe
         }
     }
 

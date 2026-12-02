@@ -15,6 +15,7 @@ struct DayMetrics: Equatable, Sendable, Identifiable, Codable {
     var skinTemperature: Double? = nil // nächtliche Hauttemperatur in °C
     var origins: [MetricSeries: [GoogleMetricOrigin]]? = nil
     var civilDay: CivilDay? = nil      // stabil beim Wechsel der Anzeigezeitzone
+    var napSeconds: TimeInterval? = nil // geschlafene Zeit in Nickerchen dieses Tages (ohne Nachtschlaf)
 
     var id: Date { date }
 
@@ -66,6 +67,7 @@ struct DayMetrics: Equatable, Sendable, Identifiable, Codable {
         d.steps = keep(steps, 0...150_000)
         d.activeEnergy = keep(activeEnergy, 0...12_000)
         d.skinTemperature = keep(skinTemperature, 20...45)
+        d.napSeconds = keep(napSeconds, 1...(6 * 3600))
         if let night = sleep {
             let segments = night.segments.filter { $0.end > $0.start && $0.duration <= 12 * 3600 }
             let reported = keep(night.reportedAsleep, 1...max(1, night.inBed))

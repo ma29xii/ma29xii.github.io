@@ -17,6 +17,9 @@ struct FoodPhotoSheet: View {
     @AppStorage(FoodSettings.photoConsentKey, store: .standard) private var photoConsent = false
     @State private var phase = Phase.idle
     @Environment(\.foodLogDay) private var logDay
+    @Environment(\.foodRemainingKcal) private var remainingKcal
+    /// Speisekarten-Modus: Gerichte vom Foto einer Karte, passend zum Rest-Budget geordnet.
+    @State private var menuMode = false
     @State private var photo: UIImage?
     @State private var portions: [FoodPhotoPortion] = []
     @State private var meal: FoodMeal
@@ -145,10 +148,17 @@ struct FoodPhotoSheet: View {
             .background(Theme.card, in: .rect(cornerRadius: Radius.plate))
         } else {
             VStack(spacing: Space.s3) {
+                Picker("Modus", selection: $menuMode) {
+                    Text("Essen").tag(false)
+                    Text("Speisekarte").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("food.photo.mode")
                 switch camera {
                 case .ready, .needsRequest:
                     Button(action: openCamera) {
-                        Label("Foto aufnehmen", systemImage: "camera")
+                        Label(menuMode ? "Karte aufnehmen" : "Foto aufnehmen", systemImage: "camera")
                             .font(.formaRowTitle)
                             .frame(maxWidth: .infinity, minHeight: 50)
                     }
@@ -241,12 +251,24 @@ struct FoodPhotoSheet: View {
             do {
                 let keys = try CoachProviders.externalCredentials()
                 let (_, guesses) = try await FoodPhotoFlow.run(
-                    load: load, anthropicKey: keys.anthropic, openAIKey: keys.openAI,
+                    load: load, menu: menuMode, anthropicKey: keys.anthropic, openAIKey: keys.openAI,
                     allowed: { CoachProviders.allowsFoodPhoto() },
                     onLoaded: { data in await MainActor.run { photo = UIImage(data: data) } }
                 )
                 try Task.checkCancellation()
-                portions = guesses.compactMap(FoodPhotoPortion.init(guess:))
+                portions = guesses.compactMap(FoodPhotoPortion.init(guess:)).map { portion in
+                    var adjusted = portion
+                    adjusted.grams = FoodCorrections.adjusted(portion.grams, name: portion.product.name)
+                    return adjusted
+                }
+                if menuMode {
+                    // Karte: nichts ist vorgewählt, passende Gerichte stehen oben.
+                    portions = FoodMenu.ranked(portions, remainingKcal: remainingKcal).map { portion in
+                        var open = portion
+                        open.included = false
+                        return open
+                    }
+                }
                 phase = portions.isEmpty ? .empty : .results
             } catch {
                 guard !Task.isCancelled else { return }
@@ -282,6 +304,7 @@ struct FoodPhotoSheet: View {
         }
         guard entries.count == chosen.count else { return }
         // Das Foto hängt am ersten Eintrag; so bleibt beim Löschen keine Datei zurück, die ein anderer Eintrag braucht.
+        chosen.forEach { FoodCorrections.remember(name: $0.product.name, guessed: $0.guessedGrams, chosen: $0.grams) }
         let file = photo.flatMap { FoodPhotoStore.save($0) }
         entries.first?.photoFile = file
         do {
@@ -352,7 +375,7 @@ enum FoodPhotoFlow {
     enum FlowError: Error { case loadFailed }
 
     static func run(
-        load: @Sendable () async throws -> Data?, anthropicKey: String?, openAIKey: String?,
+        load: @Sendable () async throws -> Data?, menu: Bool = false, anthropicKey: String?, openAIKey: String?,
         allowed: @escaping @Sendable () -> Bool, onLoaded: @Sendable (Data) async -> Void = { _ in },
         send: @escaping CoachProviders.Transport = CoachProviders.fetch
     ) async throws -> (Data, [FoodGuess]) {
@@ -362,7 +385,7 @@ enum FoodPhotoFlow {
         try Task.checkCancellation()
         await onLoaded(data)
         let guesses = try await FoodVision.estimate(
-            photo: data, anthropicKey: anthropicKey, openAIKey: openAIKey,
+            photo: data, menu: menu, anthropicKey: anthropicKey, openAIKey: openAIKey,
             maySend: { !Task.isCancelled && allowed() }, send: send
         )
         return (data, guesses)

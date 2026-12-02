@@ -94,6 +94,12 @@ struct SettingsSourcesPage: View {
                         .id(SettingsID.lastUpdate)
                     }
                     connectionRows
+                    if case .connected = hub.google, let counts = hub.importCounts {
+                        DisclosureGroup("Diagnose") {
+                            Text(counts).font(.formaCaption).foregroundStyle(Theme.textSecondary)
+                                .accessibilityIdentifier("profile.google.counts")
+                        }
+                    }
                 } header: {
                     Text("Datenquelle").formaLabelStyle()
                 }
@@ -360,6 +366,15 @@ struct SettingsGeneralPage: View {
                 .id(SettingsID.weekStart)
             } header: {
                 Text("Allgemein").formaLabelStyle()
+            }
+            .listRowBackground(Theme.card)
+
+            Section {
+                DayModePicker()
+                    .frame(minHeight: 44)
+                    .id(SettingsID.dayMode)
+            } header: {
+                Text("Modus").formaLabelStyle()
             }
             .listRowBackground(Theme.card)
 

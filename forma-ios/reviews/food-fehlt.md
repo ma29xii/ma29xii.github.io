@@ -13,3 +13,7 @@ Danach, wenn das Limit reicht: ganze Mahlzeit oder Vortag kopieren, Spracheingab
 Gebaut: 1 Tage wechseln (Datumswahl, `FoodLogDay`), 2 Eintrag bearbeiten (`FoodEntryEditSheet`, `FoodEntry.rescale`), 3 Schnell-Kalorien (`FoodQuickKcalSheet`, Kachel „Kalorien“), 4 Woche (`FoodWeekStrip`), 5 Tages-Nährstoffe (`FoodDayNutrients`). Tests in `F8FoodTrackingTests`.
 Coach-Pille und Erfassen-Feld erscheinen nur beim Runterscrollen (`FoodScrollBars`). Voraussetzung: forma-coach ergänzt `AppState.coachPillVisible` und `tabViewBottomAccessory(isEnabled:)`, sonst bricht der Build.
 Offen: Mahlzeit/Vortag kopieren, Spracheingabe, Ziel je Wochentag.
+
+## Welle 2 (Hub-Aufträge)
+- F04 Häufig-Raster nach Mahlzeit/Uhrzeit: gebaut. G7 Adaptives Ziel: gebaut (`FoodAdaptive`, Abschnitt in „Ziele“). F09 Alkohol: Tracking gebaut (Kachel „Getränk“, `alcoholGrams`, Zeile „Alkohol“ am Tag); Auswertung Schlaf/HRV später (`FoodAlcohol.grams(of:)`). F24: Schnittstelle in `konzept/mealplan-api.md`, Liste und Plan bestehen schon.
+- G12 Foto 2.0: mehrere Speisen und Konfidenz gab es schon; neu nur Tellergrößen-Vergleich im Prompt. Offen: Korrekturen merken, Speisekarten-Modus (F25).

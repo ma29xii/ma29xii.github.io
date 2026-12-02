@@ -83,7 +83,7 @@ private struct TodayWidgetView: View {
     // MARK: Home-Bildschirm
 
     private var dateLabel: String? {
-        guard let snapshot else { return "Health öffnen" }
+        guard let snapshot else { return WidgetAvailability.emptyHint }
         guard !snapshot.isCurrent(at: date) else { return nil }
         return snapshot.updatedAt.formatted(.dateTime.day().month(.abbreviated))
     }

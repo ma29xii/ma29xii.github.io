@@ -4,7 +4,7 @@ import SwiftUI
 /// Das gewählte Verfahren öffnet sich darüber; danach schließt auch dieses Blatt.
 struct FoodTrackSheet: View {
     private enum Method: String, Identifiable, CaseIterable {
-        case scan, photo, search, quick
+        case scan, photo, search, quick, drink
         var id: String { rawValue }
 
         var title: String {
@@ -13,6 +13,7 @@ struct FoodTrackSheet: View {
             case .photo: "Foto"
             case .search: "Suchen"
             case .quick: "Kalorien"
+            case .drink: "Getränk"
             }
         }
 
@@ -22,6 +23,7 @@ struct FoodTrackSheet: View {
             case .photo: "camera.viewfinder"
             case .search: "magnifyingglass"
             case .quick: "flame"
+            case .drink: "wineglass"
             }
         }
 
@@ -31,6 +33,7 @@ struct FoodTrackSheet: View {
             case .photo: Theme.warning
             case .search: Theme.strain
             case .quick: Theme.older
+            case .drink: Theme.sleep
             }
         }
     }
@@ -78,6 +81,7 @@ struct FoodTrackSheet: View {
             case .photo: FoodPhotoSheet(meal: meal)
             case .search: FoodScanSheet(startInSearch: true, meal: meal)
             case .quick: FoodQuickKcalSheet(meal: meal)
+            case .drink: FoodAlcoholSheet(meal: meal)
             }
         }
     }

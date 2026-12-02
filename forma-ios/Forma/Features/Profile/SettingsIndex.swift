@@ -66,6 +66,7 @@ enum SettingsID {
     static let vitalsLayout = "general.vitalsLayout"
     static let ringLayout = "general.ringLayout"
     static let lastUpdate = "sources.lastUpdate"
+    static let dayMode = "general.dayMode"
 }
 
 struct SettingsEntry: Equatable, Identifiable, Sendable {
@@ -120,6 +121,8 @@ enum SettingsIndex {
               keywords: ["Ansicht", "Karten", "Balken", "Kacheln"]),
         .init(id: SettingsID.ringLayout, title: "Ringdetails", section: .general,
               keywords: ["Ansicht", "Karten", "Balken", "Kacheln"]),
+        .init(id: SettingsID.dayMode, title: "Modus", section: .general,
+              keywords: ["Aktiv", "Urlaub", "Krank", "Pause"]),
         .init(id: SettingsID.lastUpdate, title: "Zuletzt aktualisiert", section: .sources,
               keywords: ["Abruf", "Sync", "Stand"])
     ]

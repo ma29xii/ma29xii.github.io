@@ -20,6 +20,9 @@ struct DashboardDay: Sendable {
         strain = day.activeEnergy != nil || !day.workouts.isEmpty ? ScoreEngine.strain(day) : nil
     }
 
+    /// Schlafschuld inklusive der Nacht von heute (`history` enthält nur frühere Tage).
+    var sleepDebt: TimeInterval { ScoreEngine.sleepDebt(history: history + [day]) }
+
     func baseline(for value: KeyPath<DayMetrics, Double?>) -> ScoreEngine.Baseline? {
         ScoreEngine.baseline(for: value, today: day, history: history)
     }

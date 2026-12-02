@@ -111,8 +111,9 @@ private struct WaterWidgetView: View {
                     Text("ml")
                         .font(.caption2)
                 } else {
-                    Text("–")
-                        .font(.headline)
+                    Text(WidgetAvailability.storageShared ? "–" : "Nicht verfügbar")
+                        .font(.caption2.weight(.semibold))
+                        .multilineTextAlignment(.center)
                 }
             }
             .padding(.horizontal, 8)

@@ -261,7 +261,7 @@ struct SleepDebtTile: View {
     let snapshot: DashboardDay
 
     var body: some View {
-        let info = SleepDebtInfo.make(history: snapshot.history)
+        let info = SleepDebtInfo.make(history: snapshot.history + [snapshot.day])
         let store = FoodSettings.store(isSample: hub.isSample)
         NavigationLink {
             SleepPlanView(store: store)
@@ -384,9 +384,13 @@ struct CalmTimeTile: View {
 struct StreakTile: View {
     let today: Date
     let history: [DayMetrics]
+    @AppStorage(DayModeStore.key) private var modeLog = ""
 
     var body: some View {
-        let streak = GoalStreak.current(endingAt: today, history: history, forgiving: true)
+        let log = DayModeLog(encoded: modeLog)
+        let paused = log.pausedDays(from: today.adding(days: -60), to: today)
+        let streak = GoalStreak.current(endingAt: today, history: history, forgiving: true, pausedDays: paused)
+        let resting = paused.contains(today.startOfDay)
         DashboardCard {
             VStack(alignment: .leading, spacing: Space.s3) {
                 SmartTileHeader(title: "Serie", icon: "flame")
@@ -399,8 +403,8 @@ struct StreakTile: View {
                         .font(.formaBody)
                         .foregroundStyle(Theme.textSecondary)
                     Spacer(minLength: Space.s2)
-                    Label(streak.todayReached ? "Heute erreicht" : streak.usedGraceDay ? "Schonfreitag" : "Heute offen",
-                          systemImage: streak.todayReached ? "checkmark.circle.fill" : "circle.dashed")
+                    Label(resting ? "Pausiert" : streak.todayReached ? "Heute erreicht" : streak.usedGraceDay ? "Schonfreitag" : "Heute offen",
+                          systemImage: streak.todayReached ? "checkmark.circle.fill" : resting ? "pause.circle" : "circle.dashed")
                         .font(.formaCaptionStrong)
                         .foregroundStyle(streak.todayReached ? Theme.younger : Theme.textSecondary)
                 }

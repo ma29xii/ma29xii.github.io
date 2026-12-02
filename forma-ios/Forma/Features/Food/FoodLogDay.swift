@@ -28,3 +28,8 @@ enum FoodScrollBars {
         return current
     }
 }
+
+extension EnvironmentValues {
+    /// Rest-kcal des gezeigten Tages (nil, wenn nicht berechenbar); der Speisekarten-Modus ordnet danach.
+    @Entry var foodRemainingKcal: Double?
+}

@@ -30,7 +30,7 @@ enum WidgetBridge {
         let dashboard = DashboardDay(day: day, history: days.filter { $0.date < day.date })
         let goal = StepGoal.target(on: day.date, history: dashboard.history, recovery: dashboard.recovery,
                                    sleepScore: dashboard.sleepScore,
-                                   sleepDebt: ScoreEngine.sleepDebt(history: dashboard.history),
+                                   sleepDebt: dashboard.sleepDebt,
                                    strainTarget: dashboard.recovery.map { ScoreEngine.target(recovery: $0) },
                                    calendar: calendar)
         var healthAge: Double?, age: Double?

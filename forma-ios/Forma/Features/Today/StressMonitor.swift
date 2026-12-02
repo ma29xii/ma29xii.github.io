@@ -50,6 +50,7 @@ struct DaySignals {
 struct StressMonitorCard: View {
     let signals: DaySignals
     let history: [DayMetrics]
+    @AppStorage(DayModeStore.key) private var modeLog = ""
 
     var body: some View {
         NavigationLink {
@@ -90,6 +91,12 @@ struct StressMonitorCard: View {
         .accessibilityLabel("Stress")
         .accessibilityValue(Self.spokenValue(signals.stress))
         .accessibilityIdentifier("today.stress.open")
+        .task(id: signals.stressSlots.count) {
+            // Atem-Hinweis bei einer Spitze: nur für heute und nicht im Urlaub oder bei Krankheit.
+            guard Calendar.forma.isDateInToday(signals.day.date),
+                  !DayModeLog(encoded: modeLog).mode(on: .now).pausesGoals else { return }
+            await BreathNudge.check(slots: signals.stressSlots)
+        }
     }
 
     private var stressTimeline: some View {

@@ -23,6 +23,7 @@ struct StepsDetail: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Space.card)
                 }
+                StepsDaytimeCard(hours: hours, now: .now)
                 HourlyValueChart(title: "Schritte pro Stunde", points: points, color: Theme.strain,
                                  maximum: max(100, (points.map(\.value).max() ?? 0) * 1.1),
                                  valueText: { Format.number($0) })
@@ -44,7 +45,7 @@ struct StepsDetail: View {
 enum TodayTile: String, TileKind {
     case coach, readiness, bodySignals, healthMonitor, stress, energy, weekly, metrics, sleepPlan, hydration
     case sleepDebt, calmTime, streak
-    case morningBriefing
+    case morningBriefing, mission
 
     var id: String { rawValue }
 
@@ -61,6 +62,7 @@ enum TodayTile: String, TileKind {
         case .energy: "Energie"
         case .weekly: "Wochenrückblick"
         case .morningBriefing: "Morgen-Briefing"
+        case .mission: "Wochen-Mission"
         case .metrics: "Schritte"
         case .sleepPlan: "Schlafplan"
         case .hydration: "Wasser"
@@ -79,14 +81,15 @@ enum TodayTile: String, TileKind {
         case .energy: "bolt.fill"
         case .weekly: "calendar"
         case .morningBriefing: "sunrise.fill"
+        case .mission: "target"
         case .metrics: "figure.walk"
         case .sleepPlan: "moon.stars"
         case .hydration: "drop.fill"
         }
     }
     var summary: String { title }
-    /// Standard sind sechs Kacheln (Health Monitor, Stress, Energie, Schritte, Schlafplan, Wasser) plus Coach-Zeile
-    /// und Wochenrückblick, der sich selbst ausblendet. Der Rest steht über „Anpassen“ bereit.
+    /// Standard sind sechs Kacheln (Health Monitor, Stress, Energie, Schritte, Schlafplan, Wasser) plus Coach-Zeile,
+    /// Wochen-Mission und Wochenrückblick, der sich selbst ausblendet. Der Rest steht über „Anpassen“ bereit.
     static var defaultHidden: Set<Self> { [.readiness, .bodySignals, .morningBriefing, .sleepDebt, .calmTime, .streak] }
     static var requiredVisible: Set<Self> { [.metrics] }
     static func storedKinds(for id: String) -> [Self] { Self(rawValue: id).map { [$0] } ?? [] }

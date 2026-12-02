@@ -30,3 +30,13 @@ Schnittstelle für forma-farben (TodayView, 5 Zeilen):
 3. `NextActionStrip` in diesem Modus weglassen.
 4. Bettzeit kommt aus DataHub (`sleepPlan`); ohne Wert erscheint kein Band.
 5. Ids: `next.action`, `next.bedtime`, `next.reward`.
+
+## Nachtrag 4 (Blöcke aus dem Hub-Auftrag, im Quellcode, nichts kompiliert)
+- F05 Kurzbefehle: `HealthShortcuts.swift` mit Intents Essen, Kaffee, Gewicht (öffnen die Blätter) plus Wasser (`AddWaterIntent`); Router-Ziele `logMeal/logCaffeine/logWeight/breathe` in `QuickActionFlow`.
+- F26 Essen per Sprache: `QuickEntry.digitsForNumberWords` („Zwei Eier, Toast, Kaffee“ wird Mahlzeit-Karte). Speichern ohne UI hängt an der API von forma-food (Frage gestellt); bis dahin öffnet die Karte die Tracker-Suche.
+- F29 Atem-Knopf: `BreathNudge.swift` (Kategorie, Aktion „Atmen“, Delegate, 1 h Pause). Signal liefert forma-schlaf: `await BreathNudge.notify()` bei Spitze aufrufen.
+- G3 Wochenplan: `WeekPlan.swift` (Planer, „Basis“/„Genau“, Schlechte-Nacht-Verschiebung), `CalendarBusy.swift` (EventKit nur lesend, Info.plist-Text), `WeekPlanCard.swift`.
+  Schnittstelle für Today (forma-farben): `WeekPlanner.plan(.init(weekStart: WeekPlanner.weekStart(for: .now), recovery:, sleepDebtHours: ScoreEngine.sleepDebt(history:)/3600, historyDays:, busyMinutes: nil oder aus CalendarBusy, sessionsPerWeek:))`, dann `WeekPlanner.moveIfBadNight(plan, today: .now, recovery:)`, Karte `WeekPlanCard(plan:onConnectCalendar:)`. Essen: `Day.mealSummary` aus mealplan-api.md, offen.
+- Essens-Anschluss G3: Schnittstelle steht in `mealplan-api.md` (`MealPlanDish`, `MealPlanStore.apply`). Offen: Der Coach muss die Gerichte liefern (strukturierte Antwort mit Zutaten samt Menge, Werte als Schätzung gekennzeichnet, nur mit Einwilligung). `Day.mealSummary` bleibt bis dahin leer.
+- F29: Signatur `StressSpike.detect(slots:now:lastNotified:)` mit forma-schlaf vereinbart; `BreathNudge.check(slots:)` folgt, sobald deren Datei existiert.
+- B3 Konkurrenz-Check (Coach-Bereich): Standard bei Oura/WHOOP/Bevel ist Chat mit den eigenen Daten, Tagesrückblick, Hinweise bei Stress und Wochenplanung. Vorhanden: Chat, Sprache, Morgenbriefing, Beleg-Chip, Stress-Atem (`BreathNudge`), Wochenplan (`WeekPlanText` im Coach, Karte für Today). Fehlt noch: Tagesrückblick am Abend als Coach-Nachricht. Blutdruck, Labore und Live-Activity liegen nicht im Coach-Bereich.

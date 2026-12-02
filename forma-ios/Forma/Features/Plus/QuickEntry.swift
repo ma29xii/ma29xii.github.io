@@ -37,12 +37,26 @@ enum QuickEntry: Equatable, Sendable {
             let ml = (m.2 == "l" || m.2 == "liter") ? number * 1000 : number
             if waterRange.contains(ml) { return .water(milliliters: ml) }
         }
-        if !original.contains("?"), original.lowercased().wholeMatch(of: /\d+\s+[a-zäöüß][a-zäöüß\s,\-]*/) != nil {
-            let items = original.components(separatedBy: ",").flatMap { $0.components(separatedBy: " und ") }
+        // Gesprochen kommt „Zwei Eier, Toast, Kaffee“: Zahlwörter werden Ziffern, ein Einleitungssatz fällt weg.
+        let spoken = Self.digitsForNumberWords(original)
+        if !spoken.contains("?"), spoken.lowercased().wholeMatch(of: /\d+\s+[a-zäöüß][a-zäöüß0-9\s,\-]*/) != nil {
+            let items = spoken.components(separatedBy: ",").flatMap { $0.components(separatedBy: " und ") }
                 .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             if items.count >= 2, items.count <= 6 { return .meal(items: items) }
         }
         return nil
+    }
+
+    /// „Ich hatte zwei Eier und einen Toast“ wird zu „2 Eier und 1 Toast“. Nur Zahlen bis zehn, mehr spricht niemand.
+    static func digitsForNumberWords(_ text: String) -> String {
+        var result = text.replacingOccurrences(of: #"(?i)^\s*(ich\s+(hatte|habe|aß)|zum\s+\w+\s+(gab\s+es|hatte\s+ich))\s+"#,
+                                               with: "", options: .regularExpression)
+        let words = ["ein": 1, "eine": 1, "einen": 1, "einem": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5,
+                     "sechs": 6, "sieben": 7, "acht": 8, "neun": 9, "zehn": 10]
+        for (word, number) in words {
+            result = result.replacingOccurrences(of: "(?i)(?<=^|[,\\s])\(word)(?=\\s)", with: String(number), options: .regularExpression)
+        }
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Nur Wasser, Gewicht und Koffein lassen sich ohne Nachschlagen speichern.

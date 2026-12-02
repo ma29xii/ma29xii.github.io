@@ -4,6 +4,12 @@ import Observation
 enum HealthIntentDestination: Equatable, Sendable {
     case startTraining
     case scanFood
+    /// Öffnen die Eingabeblätter für Essen, Kaffee und Gewicht.
+    case logMeal
+    case logCaffeine
+    case logWeight
+    /// Aus der Atem-Mitteilung bei einer Stress-Spitze.
+    case breathe
 }
 
 /// Bleibt auch erhalten, wenn das Hauptfenster erst nach dem Intent bereit wird.
