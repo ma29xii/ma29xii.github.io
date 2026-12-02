@@ -85,7 +85,8 @@ final class TodayFlowTests: XCTestCase {
 
     func testForgivingStreakSkipsOneMissedDayWithoutCountingIt() {
         let result = GoalStreak.current(endingAt: date(12), history: days(missed: [3]), calendar: calendar, forgiving: true)
-        XCTAssertEqual(result.days, 41 - 1, "alle Tage außer dem verziehenen")
+        // Die ältesten 7 Tage haben zu wenig Vorgeschichte für ein Schrittziel und gelten als nicht erreicht.
+        XCTAssertEqual(result.days, 41 - 7 - 1, "alle Tage mit Ziel außer dem verziehenen")
         XCTAssertTrue(result.usedGraceDay)
     }
 
@@ -96,7 +97,7 @@ final class TodayFlowTests: XCTestCase {
 
     func testGraceDaysSevenApartBothForgiven() {
         let result = GoalStreak.current(endingAt: date(12), history: days(missed: [2, 9]), calendar: calendar, forgiving: true)
-        XCTAssertEqual(result.days, 41 - 2, "alle Tage außer den beiden verziehenen")
+        XCTAssertEqual(result.days, 41 - 7 - 2, "alle Tage mit Ziel außer den beiden verziehenen")
     }
 
     func testDayRiverHitTestPicksNearestMarkAndPointsWin() {
