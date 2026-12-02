@@ -257,7 +257,7 @@ struct BreathingSession: View {
     }
 }
 
-private extension Format {
+extension Format {
     /// „0:42“ bzw. „4:05“.
     static func clock(remaining: TimeInterval) -> String {
         let seconds = Int(remaining.rounded(.up))
