@@ -43,10 +43,10 @@ struct DaySnapshotStore: Sendable {
                          calendar: Calendar) -> [String: DaySnapshot] {
         var result = existing
         for day in days where day.date < today && SyncStore.hasData(day) {
-            let key = key(day.date, calendar: calendar)
-            guard result[key] == nil else { continue }
+            let id = Self.key(day.date, calendar: calendar)
+            guard result[id] == nil else { continue }
             let scores = DashboardDay(day: day, history: days)
-            result[key] = DaySnapshot(sleepScore: scores.sleepScore, recovery: scores.recovery, strain: scores.strain)
+            result[id] = DaySnapshot(sleepScore: scores.sleepScore, recovery: scores.recovery, strain: scores.strain)
         }
         return result
     }

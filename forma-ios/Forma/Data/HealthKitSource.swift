@@ -55,7 +55,7 @@ final class HealthKitSource {
     ]
 
     private var readTypes: Set<HKObjectType> {
-        var types = Set(Self.quantities.compactMap { HKObjectType.quantityType(forIdentifier: $0) })
+        var types: Set<HKObjectType> = Set(Self.quantities.compactMap { HKObjectType.quantityType(forIdentifier: $0) as HKObjectType? })
         if let sleep = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) { types.insert(sleep) }
         types.insert(HKObjectType.workoutType())
         return types
