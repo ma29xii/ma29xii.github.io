@@ -26,18 +26,20 @@ private struct SleepPlanLink: View {
     var body: some View {
         TimelineView(.everyMinute) { context in
             let plan = SleepPlanner.restore(savedPlan, fallback: fallback)
-            let window = plan.nextWindow(after: context.date, sleepNeed: sleepNeed)
+            let need = plan.need(measured: sleepNeed)
+            let window = plan.nextWindow(after: context.date, sleepNeed: need.duration)
             let wake = window?.wake ?? plan.nextWake(after: context.date)
             NavigationLink {
                 SleepPlanView(store: store)
             } label: {
-                SleepPlanSummary(title: "Schlafplan", window: window, calendar: .forma, wake: wake)
+                SleepPlanSummary(title: "Schlafplan", window: window, calendar: .forma, wake: wake,
+                                 badge: need.tier.badge)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Schlafplan")
-            .accessibilityValue(SleepPlanTimes.spoken(window, wake: wake))
+            .accessibilityValue(SleepPlanTimes.spoken(window, wake: wake, badge: need.tier.badge))
             .accessibilityIdentifier("sleepplan.card")
         }
     }

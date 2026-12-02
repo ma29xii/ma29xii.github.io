@@ -386,7 +386,7 @@ struct StreakTile: View {
     let history: [DayMetrics]
 
     var body: some View {
-        let streak = GoalStreak.current(endingAt: today, history: history)
+        let streak = GoalStreak.current(endingAt: today, history: history, forgiving: true)
         DashboardCard {
             VStack(alignment: .leading, spacing: Space.s3) {
                 SmartTileHeader(title: "Serie", icon: "flame")
@@ -399,7 +399,7 @@ struct StreakTile: View {
                         .font(.formaBody)
                         .foregroundStyle(Theme.textSecondary)
                     Spacer(minLength: Space.s2)
-                    Label(streak.todayReached ? "Heute erreicht" : "Heute offen",
+                    Label(streak.todayReached ? "Heute erreicht" : streak.usedGraceDay ? "Schonfreitag" : "Heute offen",
                           systemImage: streak.todayReached ? "checkmark.circle.fill" : "circle.dashed")
                         .font(.formaCaptionStrong)
                         .foregroundStyle(streak.todayReached ? Theme.younger : Theme.textSecondary)

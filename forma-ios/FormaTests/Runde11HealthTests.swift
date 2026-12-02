@@ -30,3 +30,42 @@ final class Runde11HealthTests: XCTestCase {
         XCTAssertEqual(AgeOrb.particles.first?.angle, particles.first?.angle)
     }
 }
+
+final class OrbMotionTests: XCTestCase {
+    private func settle(_ smoother: inout TiltSmoother, raw: Tilt, seconds: Double) {
+        for _ in 0..<Int(seconds * 30) { smoother.step(raw: raw, dt: 1.0 / 30) }
+    }
+
+    func testStaysCalmInsideDeadzone() {
+        var smoother = TiltSmoother()
+        smoother.step(raw: Tilt(x: 0.5, y: -0.8), dt: 1.0 / 30)
+        settle(&smoother, raw: Tilt(x: 0.51, y: -0.79), seconds: 1)
+        XCTAssertEqual(smoother.position, Tilt())
+    }
+
+    func testFollowsTiltAndStaysClamped() {
+        var smoother = TiltSmoother()
+        smoother.step(raw: Tilt(), dt: 1.0 / 30)
+        for _ in 0..<60 {
+            smoother.step(raw: Tilt(x: 1, y: -1), dt: 1.0 / 30)
+            XCTAssertTrue((-1.0...1.0).contains(smoother.position.x))
+            XCTAssertTrue((-1.0...1.0).contains(smoother.position.y))
+        }
+        XCTAssertGreaterThan(smoother.position.x, 0.9)
+        XCTAssertLessThan(smoother.position.y, -0.9)
+    }
+
+    func testReturnsToRestWhenHeldStill() {
+        var smoother = TiltSmoother()
+        smoother.step(raw: Tilt(), dt: 1.0 / 30)
+        settle(&smoother, raw: Tilt(x: 0.3, y: 0), seconds: 40)
+        XCTAssertEqual(smoother.position.x, 0, accuracy: 0.05)
+    }
+
+    func testHugeFrameGapDoesNotJump() {
+        var smoother = TiltSmoother()
+        smoother.step(raw: Tilt(), dt: 1.0 / 30)
+        smoother.step(raw: Tilt(x: 1, y: 0), dt: 10)
+        XCTAssertLessThan(smoother.position.x, 0.2)
+    }
+}

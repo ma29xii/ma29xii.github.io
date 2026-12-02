@@ -116,6 +116,8 @@ final class FoodEntry {
     var salt: Double?
     /// Das eingetragene Produkt als JSON, damit „Zuletzt“ und „Häufig“ es wieder eintragen können.
     var productSnapshot: Data?
+    /// Dateiname des Mahlzeit-Fotos in `FoodPhotoStore`; `nil` ohne Foto (auch bei älteren Einträgen).
+    var photoFile: String?
 
     init(date: Date = .now, meal: FoodMeal, product: FoodProduct, amount: Double,
          in unit: FoodAmountUnit, nutrients: FoodNutrients) {

@@ -40,6 +40,11 @@ struct BreathingSession: View {
     @State private var start: Date?
     @State private var phases = 0
     @State private var finished = false
+    @State private var measure = false
+    @State private var measuring: Measuring?
+    @State private var rates: [Measuring: Double] = [:]
+
+    private enum Measuring { case before, after }
 
     nonisolated static let half = 5.5
 
@@ -48,7 +53,13 @@ struct BreathingSession: View {
             Theme.background.ignoresSafeArea()
             RadialGradient(colors: [Theme.sleep.opacity(0.28), .clear], center: .center, startRadius: 0, endRadius: 460)
                 .ignoresSafeArea()
-            if finished {
+            if let measuring {
+                BreathMeasureView(title: measuring == .before ? "Vorher messen" : "Nachher messen") { rate in
+                    rates[measuring] = rate
+                    if measuring == .before { begin() } else { withAnimation(.easeOut(duration: 0.4)) { finished = true } }
+                    self.measuring = nil
+                }
+            } else if finished {
                 summary
             } else if let start {
                 TimelineView(.animation) { tick in
@@ -93,7 +104,12 @@ struct BreathingSession: View {
                 AccessibilityNotification.Announcement(Self.isInhale(phases) ? "Einatmen" : "Ausatmen").post()
             }
         }
-        withAnimation(.easeOut(duration: 0.4)) { finished = true }
+        if measure { measuring = .after } else { withAnimation(.easeOut(duration: 0.4)) { finished = true } }
+    }
+
+    private func begin() {
+        start = .now
+        phases = 0
     }
 
     nonisolated static func isInhale(_ phase: Int) -> Bool { phase.isMultiple(of: 2) }
@@ -103,6 +119,13 @@ struct BreathingSession: View {
         let cycle = elapsed.truncatingRemainder(dividingBy: 2 * half)
         let progress = cycle < half ? cycle / half : 1 - (cycle - half) / half
         return (1 - cos(progress * .pi)) / 2
+    }
+
+    /// „14 → 9 Atemzüge pro Minute“; fehlt eine Messung, steht der Strich.
+    nonisolated static func rateLine(before: Double?, after: Double?) -> String? {
+        guard before != nil || after != nil else { return nil }
+        func text(_ value: Double?) -> String { value.map { Format.number($0.rounded()) } ?? "–" }
+        return "\(text(before)) → \(text(after)) Atemzüge pro Minute"
     }
 
     // MARK: Ansichten
@@ -129,8 +152,13 @@ struct BreathingSession: View {
                     .accessibilityAddTraits(minutes == value ? .isSelected : [])
                 }
             }
+            Toggle("Atemfrequenz messen", isOn: $measure)
+                .font(.formaRowTitle)
+                .foregroundStyle(Theme.textPrimary)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("breathing.measure")
             Spacer()
-            Button { start = .now; phases = 0 } label: {
+            Button { if measure { measuring = .before } else { begin() } } label: {
                 Text("Starten")
                     .font(.formaRowTitle)
                     .foregroundStyle(Theme.onSelection)
@@ -183,6 +211,12 @@ struct BreathingSession: View {
             Text("\(minutes) min")
                 .font(.formaHeadline)
                 .foregroundStyle(Theme.textSecondary)
+            if let line = Self.rateLine(before: rates[.before], after: rates[.after]) {
+                Text(line)
+                    .font(.formaHeadline.monospacedDigit())
+                    .foregroundStyle(Theme.textPrimary)
+                    .accessibilityIdentifier("breathing.rates")
+            }
             Spacer()
             Button { dismiss() } label: {
                 Text("Fertig")

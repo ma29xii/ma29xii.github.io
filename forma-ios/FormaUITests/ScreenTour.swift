@@ -118,45 +118,34 @@ final class ScreenTour: XCTestCase {
         sleep(1)
     }
 
-    private var plusButton: XCUIElement {
-        // Der native Such-Tab kann im Accessibility-Baum nur seine Beschriftung liefern.
-        let predicate = NSPredicate(format: "identifier == %@ OR label == %@ OR label == %@",
-                                    "tab.plus", "Plus", "Plus-Menü schließen")
-        return app.buttons.matching(predicate).firstMatch
-    }
-
-    /// Öffnet das Plus-Menü und tippt die Kachel mit genau diesem Titel (sonst die erste, die so beginnt).
+    /// Öffnet das Kontextmenü der Coach-Pille (langes Drücken) und tippt den Eintrag mit genau diesem Titel.
     @discardableResult
-    private func openPlus(_ title: String) -> Bool {
-        if !el("plus.track").exists {
-            let plus = plusButton
-            guard plus.waitForExistence(timeout: 4) else { return false }
-            plus.tap()
-            sleep(1)
-        }
+    private func openQuickAction(_ title: String) -> Bool {
+        let dock = app.buttons["dock.coach"].firstMatch
+        guard dock.waitForExistence(timeout: 4) else { return false }
+        dock.press(forDuration: 1.0)
         let exact = app.buttons.matching(NSPredicate(format: "label == %@", title)).firstMatch
         if exact.waitForExistence(timeout: 3) { exact.tap(); sleep(1); return true }
         return tapButton(beginningWith: title)
     }
 
-    /// F7-05: der neue Food-Tab. Ein Erfassen-Knopf, Wasser tippen, Fasten, Fußzeile (Gewicht, Plan, Einkauf).
+    /// F8: der neue Food-Tab. Ein Knopf „Essen hinzufügen“, Wasser tippen, Fasten, Fußzeile (Gewicht, Plan, Einkauf).
     private func tourFoodTab() {
         let capture = el("food.capture")
-        XCTAssertTrue(capture.waitForExistence(timeout: 4), "Der Erfassen-Knopf fehlt im Food-Tab.")
+        XCTAssertTrue(capture.waitForExistence(timeout: 4), "Der Knopf „Essen hinzufügen“ fehlt im Food-Tab.")
         XCTAssertTrue(el("food.hero").exists, "Die Zahl „kcal übrig“ fehlt im Food-Tab.")
+        shot("31c Food Essen hinzufügen")
         capture.tap()
         sleep(1)
-        shot("31c Food Erfassen-Menü")
-        let search = app.buttons["Suchen"].firstMatch
-        if search.waitForExistence(timeout: 2) {
-            search.tap()
+        shot("33b Food Suchen")
+        dismissSheet()
+        let addToMeal = el("food.add.dinner")
+        if addToMeal.waitForExistence(timeout: 3) {
+            addToMeal.tap()
             sleep(1)
-            shot("33b Food Suchen")
+            shot("33c Food Zur Mahlzeit")
             dismissSheet()
-        } else {
-            XCTFail("Das Erfassen-Menü bietet „Suchen“ nicht an.")
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.4)).tap()
-        }
+        } else { XCTFail("Das „+“ an der Hauptmahlzeit fehlt") }
         let water = el("food.water")
         if water.waitForExistence(timeout: 3) { water.tap(); shot("31d Food Wasser getippt") } else { XCTFail("Wasser-Leiste fehlt") }
         let fasting = el("food.fasting")
@@ -174,31 +163,19 @@ final class ScreenTour: XCTestCase {
         }
     }
 
-    /// Prüft den Wechsel vom offenen Plus-Menü nach Food und erstellt Bildschirmfotos.
+    /// Prüft die Schnellaktionen am Dock (ersetzen das Plus-Menü), Food und erstellt Bildschirmfotos.
     func testTourPlus() {
         sleep(2)
-        let plus = plusButton
-        guard plus.waitForExistence(timeout: 6) else { XCTFail("Plus fehlt"); return }
-        plus.tap()
-        let track = el("plus.track")
-        XCTAssertTrue(track.waitForExistence(timeout: 4))
-        shot("30 Plus-Menü")
-        // Zweiter Tipp auf den Plus-Knopf (jetzt X) schließt das Menü wieder.
-        guard plus.waitForExistence(timeout: 4) else { XCTFail("X zum Schließen fehlt"); return }
-        plus.tap()
-        XCTAssertTrue(track.waitForNonExistence(timeout: 3), "Plus-Menü schließt sich beim zweiten Tipp nicht.")
-        plus.tap()
-        XCTAssertTrue(track.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["tab.plus"].exists, "Das Plus-Menü ist entfernt.")
         tab("Food")
         XCTAssertTrue(app.navigationBars["Food"].waitForExistence(timeout: 4))
-        XCTAssertFalse(track.exists, "Beim Wechsel zu Food schließt sich das Plus-Menü.")
         shot("31 Food")
         app.swipeUp(); shot("31b Food unten"); app.swipeDown(); app.swipeDown()
         tourFoodTab()
         for (title, name) in [("Nährwerte tracken", "33 Nährwerte tracken"), ("Essen planen", "32 Essen planen"),
                               ("Wasser", "34 Wasser"), ("Fasten", "35 Fasten"), ("Gewicht", "36 Gewicht"),
                               ("Stimmung", "36b Stimmung"), ("Koffein", "36c Koffein"), ("Schlafplan", "36d Schlafplan")] {
-            guard openPlus(title) else { dismissSheet(); continue }
+            guard openQuickAction(title) else { dismissSheet(); continue }
             shot(name)
             if title == "Essen planen" {
                 let shopping = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Einkauf")).firstMatch
@@ -211,7 +188,7 @@ final class ScreenTour: XCTestCase {
         if profile.waitForExistence(timeout: 3) {
             profile.tap()
             if tapButton(beginningWith: "Erfolge") { sleep(1); shot("37 Erfolge"); back() }
-            if tapButton(beginningWith: "Design") { sleep(1); shot("38 Designs") }
+            if tapButton(beginningWith: "Darstellung") { sleep(1); shot("38 Darstellung") }
         }
     }
 
@@ -302,7 +279,7 @@ final class ScreenTour: XCTestCase {
         captureDetail("sleepplan.card", title: "Schlafplan", screenshot: "08i Today Schlafplan")
         if reveal(el("today.hydration")) { shot("08j Today Wasser") } else { XCTFail("Wasserkachel fehlt") }
 
-        XCTAssertTrue(openPlus("Fitness"), "Fitness im Plus-Menü fehlt")
+        XCTAssertTrue(openQuickAction("Fitness"), "Fitness im Kontextmenü der Coach-Pille fehlt")
         shot("09 Training")
         if reveal(el("fitness.muscles")) { shot("09b Training unten") }
         let startButton = app.buttons["training.start"]
@@ -363,10 +340,26 @@ final class ScreenTour: XCTestCase {
             XCTFail("Der Bearbeitungsmodus von Health fehlt")
         }
 
-        tab("Coach")
+        // Der Coach ist kein Reiter mehr: Die Pille „Frag den Coach“ öffnet den Chat im Vollbild.
+        let ask = app.buttons["dock.coach"].firstMatch
+        XCTAssertTrue(ask.waitForExistence(timeout: 4), "Die Pille „Frag den Coach“ fehlt")
+        ask.tap()
+        sleep(1)
         shot("16 Coach")
         XCTAssertFalse(el("coach.mascot").exists)
-        if tapButton(beginningWith: "Wann soll ich") { sleep(1); shot("17 Coach Antwort") }
+        if tapButton(beginningWith: "Wann soll ich") { sleep(2); shot("17 Coach Antwort") }
+        // Anruf: nur wenn die Mikrofonfreigabe im Simulator nicht blockiert; sonst fehlt das Bild, der Rundgang läuft weiter.
+        let orb = el("coach.orb")
+        if orb.exists && orb.isHittable {
+            orb.tap()
+            if el("coach.call.end").waitForExistence(timeout: 4) {
+                shot("18 Coach Anruf")
+                el("coach.call.end").tap()
+                sleep(1)
+            }
+        }
+        app.buttons["coach.close"].tap()
+        sleep(1)
 
         tab("Today")
         let profile = app.buttons["Profil und Einstellungen"].firstMatch

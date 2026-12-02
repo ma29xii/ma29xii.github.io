@@ -157,6 +157,13 @@ struct FoodEntryView: View {
                     .fixedSize()
                     .frame(minHeight: 44)
             }
+            if unit == .servings {
+                Slider(value: Binding(get: { FoodPortion.snapped(amount ?? 1) }, set: { setAmount($0) }),
+                       in: FoodPortion.range, step: FoodPortion.step)
+                    .accessibilityLabel("Portionen")
+                    .formaHaptic(.alignment, trigger: amount)
+                    .frame(minHeight: 44)
+            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Space.s2) { suggestions }
                 VStack(alignment: .leading, spacing: Space.s2) { suggestions }

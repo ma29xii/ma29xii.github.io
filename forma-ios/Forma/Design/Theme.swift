@@ -14,7 +14,7 @@ enum Theme {
     /// Verlauf für ganze Seiten.
     static var screenGradient: LinearGradient { current.gradient }
     /// Akzentfarbe (Auswahl, Schalter, kleine Hervorhebungen): eigene Wahl aus dem Profil, sonst die des Designs.
-    static var accent: Color { ThemeStore.shared.accent }
+    static var accent: Color { ColorRoles.current.accent }
     /// Farbe des weichen Scheins oben; `nil` beim Standard-Design, dort kommt der Schein aus den Daten.
     static var glow: Color? { current.glows.first }
 
@@ -35,12 +35,12 @@ enum Theme {
     static let track = Color.white.opacity(0.08)
 
     // Bedeutung
-    static let recoveryHigh = Color(hex: 0x16EC06)
-    static let recoveryMid = Color(hex: 0xFFDE00)
-    static let recoveryLow = Color(hex: 0xFF0026)
-    /// Strain und Sleep folgen der Wahl im Profil (Standard: Blau und Violett). Die Recovery-Ampel bleibt fest.
-    static var strain: Color { ThemeStore.shared.strain }
-    static var sleep: Color { ThemeStore.shared.sleep }
+    /// Recovery-Ampel, Strain und Sleep folgen der Wahl im Profil (Standard: Grün/Gelb/Rot, Blau und Violett), siehe `ColorRoles`.
+    static var recoveryHigh: Color { ColorRoles.current.recovery(level: 0) }
+    static var recoveryMid: Color { ColorRoles.current.recovery(level: 1) }
+    static var recoveryLow: Color { ColorRoles.current.recovery(level: 2) }
+    static var strain: Color { ColorRoles.current.strain }
+    static var sleep: Color { ColorRoles.current.sleep }
     static let warning = Color(hex: 0xFFB547)
     static let selection = Color(hex: 0xF5F5F7)
     static let onSelection = Color(hex: 0x0A0A0A)
@@ -48,11 +48,7 @@ enum Theme {
     static let younger = Color(hex: 0x3DDC97)
     static let older = Color(hex: 0xFF8A5B)
 
-    static func recovery(_ value: Int) -> Color {
-        if value >= 67 { return recoveryHigh }
-        if value >= 34 { return recoveryMid }
-        return recoveryLow
-    }
+    static func recovery(_ value: Int) -> Color { ColorRoles.current.recovery(value: value) }
 
     static func recoveryWord(_ value: Int) -> String {
         if value >= 67 { return "Gut erholt" }
@@ -173,6 +169,7 @@ struct ScreenBackground: View {
         let layers = theme.glowLayers(tint: tint)
         ZStack(alignment: .top) {
             theme.gradient
+            FormaStarfieldLayer()
             ForEach(Array(layers.enumerated()), id: \.offset) { index, layer in
                 let x: CGFloat = layers.count == 1 ? 0.5 : (index == 0 ? 0.2 : 0.8)
                 RadialGradient(

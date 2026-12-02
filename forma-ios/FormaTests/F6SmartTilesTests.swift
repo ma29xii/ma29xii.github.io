@@ -93,11 +93,12 @@ final class F6SmartTilesTests: XCTestCase {
         XCTAssertFalse(result.todayReached)
     }
 
-    func testNewTilesAreRegisteredAndOnlyTwoStartVisible() {
+    // Geändert mit dem Standard „sieben Kacheln“ (5B): „Bereit für“ und „Körpersignale“ starten jetzt ausgeblendet.
+    func testNewTilesAreRegisteredAndStartHidden() {
         let standard = TileArrangement<TodayTile>.standard
-        XCTAssertTrue(standard.visible.contains(.bodySignals))
-        XCTAssertTrue(standard.visible.contains(.readiness))
-        for kind in [TodayTile.sleepDebt, .calmTime, .streak] { XCTAssertTrue(standard.hidden.contains(kind)) }
+        for kind in [TodayTile.readiness, .bodySignals, .sleepDebt, .calmTime, .streak] {
+            XCTAssertTrue(standard.hidden.contains(kind))
+        }
         XCTAssertEqual(TodayTile.bodySignals.title, "Körpersignale")
         XCTAssertEqual(TodayTile.readiness.title, "Bereit für")
         XCTAssertEqual(Set(TodayTile.allCases.map(\.title)).count, TodayTile.allCases.count)
@@ -107,6 +108,6 @@ final class F6SmartTilesTests: XCTestCase {
         let old = TileArrangement<TodayTile>(storage: "coach,metrics|")
         XCTAssertTrue(old.order.contains(.streak))
         XCTAssertTrue(old.hidden.contains(.streak))
-        XCTAssertTrue(old.visible.contains(.bodySignals))
+        XCTAssertTrue(old.hidden.contains(.bodySignals), "neue Kacheln kommen mit dem Standard dazu")
     }
 }

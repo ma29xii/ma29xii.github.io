@@ -27,6 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Farbenprüfung
+        run: bash scripts/check-farben.sh
+
       - name: Xcode wählen
         run: |
           sudo xcode-select -s "$FORMA_XCODE_PATH"

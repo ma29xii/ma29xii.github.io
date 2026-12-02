@@ -74,6 +74,8 @@ enum GoalStreak {
         /// Zusammenhängende Tage bis gestern (plus heute, falls schon erreicht).
         let days: Int
         let todayReached: Bool
+        /// Ein verpasster Tag wurde als Schonfreitag verziehen (nur mit `forgiving`).
+        var usedGraceDay = false
     }
 
     static func reached(_ day: DayMetrics, history: [DayMetrics], calendar: Calendar = .forma) -> Bool {
@@ -91,8 +93,10 @@ enum GoalStreak {
     }
 
     /// `history` darf heute enthalten. Tage ohne Daten unterbrechen die Serie.
+    /// Mit `forgiving` wird ein verpasster Tag verziehen (Schonfreitag, zählt nicht mit, bricht aber nichts ab),
+    /// höchstens einer in sieben Tagen.
     static func current(endingAt today: Date, history: [DayMetrics], limit: Int = 60,
-                        calendar: Calendar = .forma) -> Result {
+                        calendar: Calendar = .forma, forgiving: Bool = false) -> Result {
         let end = calendar.startOfDay(for: today)
         let byDay = Dictionary(history.map { (calendar.startOfDay(for: $0.date), $0) }, uniquingKeysWith: { _, later in later })
         func reachedOn(_ date: Date) -> Bool {
@@ -101,10 +105,19 @@ enum GoalStreak {
         }
         let todayReached = reachedOn(end)
         var count = todayReached ? 1 : 0
+        var lastForgiven: Int?
+        var usedGrace = false
         for offset in 1..<max(2, limit) {
-            guard let date = calendar.date(byAdding: .day, value: -offset, to: end), reachedOn(date) else { break }
-            count += 1
+            guard let date = calendar.date(byAdding: .day, value: -offset, to: end) else { break }
+            if reachedOn(date) {
+                count += 1
+            } else if forgiving, lastForgiven.map({ offset - $0 >= 7 }) ?? true {
+                lastForgiven = offset
+                usedGrace = true
+            } else {
+                break
+            }
         }
-        return Result(days: count, todayReached: todayReached)
+        return Result(days: count, todayReached: todayReached, usedGraceDay: usedGrace)
     }
 }

@@ -644,7 +644,7 @@ private struct FoodPlanAmountView: View {
 // MARK: - Karte fürs Tagebuch
 
 /// „Für heute geplant“ mit einem Tipp ins Tagebuch. Zeigt sich nur, wenn für heute noch Einträge offen sind.
-/// Zum Einbinden oben im Tagebuch (`FoodLogView`).
+/// Zum Einbinden oben im Tagebuch.
 struct FoodPlanTodayCard: View {
     @Environment(\.modelContext) private var context
     @Query private var items: [FoodPlanItem]

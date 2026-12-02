@@ -375,16 +375,14 @@ final class ThemeStore: @unchecked Sendable {
 
     func resetColors() { setColors { $0 = ThemeOverrides() } }
 
-    /// Aufgelöste Farben für die Widgets (Design plus eigene Wahl).
-    var palette: WidgetPalette {
-        WidgetPalette(accent: overrides.accent ?? current.accentHex,
-                      strain: overrides.strain ?? ThemeOverrides.defaultStrain,
-                      sleep: overrides.sleep ?? ThemeOverrides.defaultSleep)
-    }
+    var roles: ColorRoles { ColorRoles(overrides: overrides, theme: current) }
 
-    var accent: Color { overrides.accent.map { Color(hex: $0) } ?? current.accent }
-    var strain: Color { Color(hex: overrides.strain ?? ThemeOverrides.defaultStrain) }
-    var sleep: Color { Color(hex: overrides.sleep ?? ThemeOverrides.defaultSleep) }
+    /// Aufgelöste Farben für die Widgets (Design plus eigene Wahl).
+    var palette: WidgetPalette { roles.palette }
+
+    var accent: Color { roles.accent }
+    var strain: Color { roles.strain }
+    var sleep: Color { roles.sleep }
 
     private func publishPalette() {
         let palette = palette

@@ -4,11 +4,9 @@ import XCTest
 final class F6PlusTests: XCTestCase {
     private let calendar = Calendar.forma
 
-    func testGroupsCoverAllTilesWithoutDuplicates() {
-        XCTAssertEqual(PlusAction.capture, [.track, .water, .weight, .mood, .caffeine])
-        XCTAssertEqual(PlusAction.now, [.training, .fasting, .plan, .breathe, .sleepPlan, .askCoach])
-        XCTAssertEqual(Set(PlusAction.tiles).count, PlusAction.tiles.count)
-        XCTAssertEqual(PlusAction.tiles.count, PlusAction.capture.count + PlusAction.now.count)
+    func testContextMenuGroupsKeepOldPlusActionsReachable() {
+        XCTAssertEqual(QuickAction.foodGroup, [.scan, .track, .plan, .water, .fasting, .weight])
+        XCTAssertEqual(QuickAction.bodyGroup, [.quickTraining, .training, .mood, .caffeine, .breathe, .sleepPlan])
     }
 
     func testLevelsStayBetweenOneAndFive() {

@@ -12,6 +12,11 @@ func bodyAgeOutcome(hub: DataHub, sessions: [WorkoutSession]) -> BodyAge.Outcome
 }
 
 @MainActor
+func bodyAgeAccount(hub: DataHub, sessions: [WorkoutSession]) -> YearsAccount? {
+    HealthAgeTrend.account(days: hub.longDays, person: hub.person, sessions: formaSessions(sessions), now: .now)
+}
+
+@MainActor
 func bodyAgeTrend(hub: DataHub, sessions: [WorkoutSession]) -> [BodyAge.Estimate] {
     HealthAgeTrend.points(days: hub.longDays, person: hub.person, sessions: formaSessions(sessions))
 }

@@ -1,8 +1,11 @@
 import SwiftUI
+import SwiftData
 
 struct SleepPlanView: View {
     @AppStorage private var savedPlan: Data
     let fallback: SleepPlanner
+    private let store: UserDefaults
+    @Query private var meals: [FoodEntry]
     @Environment(DataHub.self) private var hub
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var editing: WakeSelection? = nil
@@ -11,9 +14,52 @@ struct SleepPlanView: View {
     init(store: UserDefaults) {
         _savedPlan = AppStorage(wrappedValue: Data(), SleepPlanner.storageKey, store: store)
         fallback = SleepPlanner.fallback(in: store)
+        self.store = store
+        let cutoff = Date.now.addingTimeInterval(-30 * 86_400)
+        _meals = Query(filter: #Predicate<FoodEntry> { $0.date >= cutoff })
     }
 
-    private var sleepNeed: TimeInterval? { hub.measuredSleepNeed }
+    /// Abstand der letzten Mahlzeit zur Bettzeit, gelernt aus den letzten zwei Wochen (Standard drei Stunden).
+    private var mealLead: TimeInterval {
+        let nights = hub.days.indices.suffix(14).compactMap { index -> (bed: Date, score: Int)? in
+            guard let start = hub.days[index].sleep?.start else { return nil }
+            return (start, hub.scores(for: index).sleep)
+        }
+        return EveningLanding.learnedMealLead(from: EveningLanding.samples(meals: meals.map(\.date), nights: nights))
+    }
+
+    private func landingSection(bed: Date?) -> some View {
+        let landing = bed.map { EveningLanding(bed: $0, mealLead: mealLead) }
+        return Group {
+            if let landing {
+                VStack(alignment: .leading, spacing: Space.s2) {
+                    DashboardHeading(title: "Abend")
+                    DashboardCard {
+                        ForEach(landing.items) { item in
+                            HStack(spacing: Space.s3) {
+                                Label(item.step.title, systemImage: item.step.systemImage)
+                                    .font(.formaValue)
+                                    .foregroundStyle(Theme.textPrimary)
+                                Spacer(minLength: Space.s2)
+                                Text(SleepPlanTimes.clock(item.time))
+                                    .font(.formaValue)
+                                    .monospacedDigit()
+                                    .foregroundStyle(Theme.textPrimary)
+                            }
+                            .padding(.horizontal, Space.s4)
+                            .frame(minHeight: 44)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("sleepplan.landing.\(item.step.rawValue)")
+                            if item.step != landing.items.last?.step { RowDivider() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var need: SleepPlanner.Need { hub.sleepNeed(for: plan) }
+    private var sleepNeed: TimeInterval { need.duration }
 
     private var plan: SleepPlanner {
         get { SleepPlanner.restore(savedPlan, fallback: fallback) }
@@ -31,7 +77,10 @@ struct SleepPlanView: View {
             let dates = SleepPlanner.week(containing: wake ?? context.date, calendar: calendar)
 
             InsightPage(title: "Schlafplan") {
-                SleepPlanSummary(title: "Nächste Nacht", window: next, calendar: calendar, wake: wake)
+                SleepPlanSummary(title: "Nächste Nacht", window: next, calendar: calendar, wake: wake,
+                                 badge: need.tier.badge)
+                landingSection(bed: next?.bed)
+                needEditor(plan: plan)
                 VStack(alignment: .leading, spacing: Space.s2) {
                     DashboardHeading(title: "Woche")
                     DashboardCard {
@@ -54,6 +103,8 @@ struct SleepPlanView: View {
         .sheet(item: $editing) { selection in
             SleepPlanWakeEditor(selection: selection, savedPlan: $savedPlan, fallback: fallback, sleepNeed: sleepNeed)
         }
+        .onAppear { storeMealLead() }
+        .onChange(of: meals.count) { _, _ in storeMealLead() }
         .onChange(of: plan) { _, _ in
             guard !hub.isSample else { return }
             pendingReminder?.cancel()
@@ -64,6 +115,53 @@ struct SleepPlanView: View {
                 await CoachNotifier.scheduleBedtimeReminder(hub)
             }
         }
+    }
+
+    /// Eigener Schlafbedarf in 15-Minuten-Schritten; "Automatisch" gibt ihn wieder frei.
+    private func needEditor(plan: SleepPlanner) -> some View {
+        let minutes = Binding<Int> {
+            Int((need.duration / 60).rounded())
+        } set: { value in
+            var updated = self.plan
+            updated.setManualNeedMinutes(value)
+            self.plan = updated
+        }
+        return VStack(alignment: .leading, spacing: Space.s2) {
+            DashboardHeading(title: "Schlafbedarf")
+            DashboardCard {
+                VStack(alignment: .leading, spacing: Space.s2) {
+                    Stepper(value: minutes, in: SleepPlanner.manualNeedRange, step: SleepPlanner.manualNeedStep) {
+                        Text(Format.duration(need.duration))
+                            .font(.formaValue)
+                            .foregroundStyle(Theme.textPrimary)
+                            .monospacedDigit()
+                    }
+                    .accessibilityLabel("Schlafbedarf")
+                    .accessibilityValue(Format.duration(need.duration))
+                    if plan.manualNeedMinutes != nil {
+                        Button("Automatisch") {
+                            var updated = self.plan
+                            updated.setManualNeedMinutes(nil)
+                            self.plan = updated
+                        }
+                        .font(.formaCaptionStrong)
+                        .foregroundStyle(Theme.sleep)
+                        .frame(minHeight: 44, alignment: .leading)
+                    }
+                }
+                .padding(.horizontal, Space.s4)
+                .padding(.vertical, Space.s2)
+            }
+        }
+    }
+
+    /// Die Erinnerung zur letzten Mahlzeit (`CoachNotifier`) liest den gelernten Abstand von hier.
+    private func storeMealLead() {
+        guard !hub.isSample else { return }
+        let minutes = Int(mealLead / 60)
+        guard store.integer(forKey: EveningLanding.mealLeadKey) != minutes else { return }
+        store.set(minutes, forKey: EveningLanding.mealLeadKey)
+        Task { await CoachNotifier.scheduleBedtimeReminder(hub) }
     }
 
     private var timelineAxis: some View {
@@ -244,11 +342,22 @@ struct SleepPlanSummary: View {
     let window: SleepPlanner.Window?
     let calendar: Calendar
     let wake: Date?
+    var badge: String? = nil
 
     var body: some View {
         DashboardCard {
             VStack(alignment: .leading, spacing: Space.s3) {
-                DashboardHeading(title: title)
+                HStack(spacing: Space.s2) {
+                    DashboardHeading(title: title)
+                    if let badge {
+                        Text(badge)
+                            .font(.formaCaptionStrong)
+                            .foregroundStyle(Theme.sleep)
+                            .padding(.horizontal, Space.s2)
+                            .padding(.vertical, 2)
+                            .background(Theme.sleep.opacity(0.14), in: Capsule())
+                    }
+                }
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: Space.s4) {
                         bedtime.fixedSize(horizontal: true, vertical: false)
@@ -268,7 +377,7 @@ struct SleepPlanSummary: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(SleepPlanTimes.spoken(window, wake: wake))
+        .accessibilityValue(SleepPlanTimes.spoken(window, wake: wake, badge: badge))
     }
 
     private var bedtime: some View { time("Bettzeit", icon: "moon.fill", date: window?.bed) }
@@ -301,11 +410,12 @@ struct SleepPlanTimes: View {
         }
     }
 
-    nonisolated static func spoken(_ window: SleepPlanner.Window?, wake: Date?) -> String {
+    nonisolated static func spoken(_ window: SleepPlanner.Window?, wake: Date?, badge: String? = nil) -> String {
         guard let window else {
             return wake.map { "Weckzeit \(clock($0)), keine Bettzeit berechnet" } ?? "Keine Bettzeit berechnet"
         }
-        return "Bettzeit \(clock(window.bed)), Weckzeit \(clock(window.wake))"
+        let times = "Bettzeit \(clock(window.bed)), Weckzeit \(clock(window.wake))"
+        return badge.map { "\(times), \($0)" } ?? times
     }
 
     nonisolated static func clock(_ date: Date) -> String {

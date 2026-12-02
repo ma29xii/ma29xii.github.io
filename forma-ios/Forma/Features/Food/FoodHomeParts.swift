@@ -1,167 +1,7 @@
 import SwiftUI
 
-// Bausteine des Food-Tabs (F7-05): Kopf mit einer Zahl, Wasser-und-Fasten-Leiste, Zeitleiste, Fußzeile.
+// Bausteine des Food-Tabs: Wasser-und-Fasten-Leiste und Fußzeile.
 // Keine Rahmen, keine Pfeile, keine Erklärtexte – Schrift, Weißraum und eine Akzentfarbe.
-
-// MARK: - Kopf
-
-/// „Wie stehe ich heute?“: große Zahl kcal übrig, ein dünner Balken in drei Tönen, drei kleine Zahlen.
-struct FoodDayHero: View {
-    let energy: FoodSum
-    let protein: FoodSum
-    let carbs: FoodSum
-    let fat: FoodSum
-    let target: Double
-    let goals: FoodMacroGoals
-
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 58
-    @State private var revealed = FormaApp.isUITest
-
-    private var show: Bool { revealed || reduceMotion }
-
-    var body: some View {
-        let left = energy.remaining(of: target)
-        let over = (left ?? 0) < 0
-        let figure = left.map { abs($0) } ?? energy.known
-        let shown = show ? figure : 0
-        VStack(alignment: .leading, spacing: Space.s4) {
-            VStack(alignment: .leading, spacing: Space.s1) {
-                Text(headline(left: left, shown: shown))
-                    .font(.system(size: numberSize, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.4)
-                    .foregroundStyle(over ? Theme.older : Theme.textPrimary)
-                    .contentTransition(reduceMotion ? .identity : .numericText(value: shown))
-                    .animation(reduceMotion ? nil : .smooth(duration: 0.9), value: shown)
-                Text(caption(left: left, over: over))
-                    .font(.formaBody)
-                    .foregroundStyle(Theme.textSecondary)
-            }
-            ProgressView(value: fraction(energy.known, of: target))
-                .tint(over ? Theme.older : Theme.accent)
-                .accessibilityHidden(true)
-            Text("\(Self.text(energy, shown: energy.known)) / \(FoodText.number(target)) kcal")
-                .font(.formaCaption)
-                .foregroundStyle(Theme.textSecondary)
-            macros
-        }
-        .frame(maxWidth: .infinity)
-        .padding(Space.s4)
-        .background(Theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 24))
-        .contentShape(Rectangle())
-        .task {
-            await Task.yield()
-            guard !Task.isCancelled else { return }
-            revealed = true
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Heute")
-        .accessibilityValue(spoken(left: left, over: over))
-    }
-
-    private var macroList: [(title: String, sum: FoodSum, kind: FoodMacroBar.Kind)] {
-        [("Protein", protein, .protein), ("Kohlenhydrate", carbs, .carbs), ("Fett", fat, .fat)]
-    }
-
-    @ViewBuilder private var macros: some View {
-        if typeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: Space.s3) {
-                ForEach(Array(macroList.enumerated()), id: \.offset) { _, item in
-                    macro(item.title, item.sum, kind: item.kind)
-                        .frame(maxWidth: .infinity)
-                }
-            }
-        } else {
-            HStack(alignment: .top, spacing: Space.s2) {
-                macro("Protein", protein, kind: .protein)
-                    .frame(maxWidth: .infinity)
-                macro("Kohlenhydrate", carbs, kind: .carbs)
-                    .frame(maxWidth: .infinity)
-                macro("Fett", fat, kind: .fat)
-                    .frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    private func macro(_ title: String, _ sum: FoodSum, kind: FoodMacroBar.Kind) -> some View {
-        let shown = show ? sum.known : 0
-        let goal = switch kind {
-        case .protein: goals.protein
-        case .carbs: goals.carbs
-        case .fat: goals.fat
-        case .unknown: 0.0
-        }
-        let color = Self.macroColor(kind)
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.formaCaption)
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(Self.text(sum, shown: shown))
-                    .font(.system(.title3, design: .rounded, weight: .semibold))
-                    .monospacedDigit()
-                    .formaNumberTransition(shown)
-                Text("/ \(FoodText.number(goal)) g")
-                    .font(.formaCaption)
-                    .foregroundStyle(Theme.textSecondary)
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            ProgressView(value: fraction(shown, of: goal))
-                .tint(color)
-                .accessibilityHidden(true)
-        }
-    }
-
-    private func fraction(_ value: Double, of goal: Double) -> Double {
-        guard value.isFinite, goal.isFinite, goal > 0 else { return 0 }
-        return min(1, max(0, value / goal))
-    }
-
-    /// Ohne bekannten Wert „–“, mit Lücken „≥ n“ – wie bisher in der App.
-    static func text(_ sum: FoodSum, shown: Double) -> String {
-        if sum.known == 0 && !sum.complete { return "–" }
-        return (sum.complete ? "" : "≥ ") + FoodText.number(shown)
-    }
-
-    private func headline(left: Double?, shown: Double) -> String {
-        left == nil ? Self.text(energy, shown: shown) : FoodText.number(shown)
-    }
-
-    private func caption(left: Double?, over: Bool) -> String {
-        guard left != nil else { return "kcal erfasst" }
-        return over ? "kcal zu viel" : "kcal übrig"
-    }
-
-    private func spoken(left: Double?, over: Bool) -> String {
-        var parts: [String] = []
-        if let left {
-            parts.append("\(FoodText.number(abs(left))) Kilokalorien \(over ? "zu viel" : "übrig")")
-        } else {
-            parts.append("\(energy.complete ? "" : "mindestens ")\(FoodText.number(energy.known)) Kilokalorien erfasst")
-        }
-        let list: [(String, FoodSum, Double)] = [("Protein", protein, goals.protein),
-                                                 ("Kohlenhydrate", carbs, goals.carbs), ("Fett", fat, goals.fat)]
-        for (title, sum, goal) in list {
-            parts.append("\(title) \(sum.complete ? "" : "mindestens ")\(FoodText.number(sum.known)) von \(FoodText.number(goal)) Gramm")
-        }
-        return parts.joined(separator: ", ")
-    }
-    private static func macroColor(_ kind: FoodMacroBar.Kind) -> Color {
-        switch kind {
-        case .protein: Theme.accent
-        case .carbs: Theme.accent.opacity(0.6)
-        case .fat: Theme.accent.opacity(0.32)
-        case .unknown: Theme.textTertiary
-        }
-    }
-
-}
 
 // MARK: - Wasser und Fasten
 
@@ -182,7 +22,7 @@ struct FoodDayStrip: View {
     private var show: Bool { revealed || reduceMotion }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        let shape = Capsule()
         Group {
             if typeSize.isAccessibilitySize {
                 VStack(spacing: 0) {
@@ -235,7 +75,7 @@ struct FoodDayStrip: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .padding(.horizontal, Space.s3)
-            .frame(maxWidth: .infinity, minHeight: 56)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .background(alignment: .leading) { fill(fraction) }
             .contentShape(Rectangle())
         }
@@ -275,7 +115,7 @@ struct FoodDayStrip: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.horizontal, Space.s3)
-                .frame(maxWidth: .infinity, minHeight: 56)
+                .frame(maxWidth: .infinity, minHeight: 48)
                 .background(alignment: .leading) { fill(state?.fraction ?? 0) }
                 .contentShape(Rectangle())
             }
@@ -293,82 +133,6 @@ struct FoodDayStrip: View {
         if state.reached { return "Ziel erreicht" }
         let minutes = Int(state.remaining / 60)
         return "Noch \(minutes / 60) Stunden \(minutes % 60) Minuten"
-    }
-}
-
-// MARK: - Zeitleiste
-
-/// Eine Zeile der Zeitleiste: Uhrzeit, Punkt auf der Linie, Name, kcal.
-/// Geplante Gerichte stehen blass mit hohlem Punkt da; ein Tipp trägt sie als gegessen ein.
-struct FoodTimelineRow: View {
-    let item: FoodTimelineItem
-    let isFirst: Bool
-    let isLast: Bool
-    let prominent: Bool
-
-    @ScaledMetric(relativeTo: .callout) private var pad: CGFloat = 12
-    @ScaledMetric(relativeTo: .callout) private var halfLine: CGFloat = 10.5
-    @ScaledMetric(relativeTo: .title3) private var padLarge: CGFloat = 20
-    @ScaledMetric(relativeTo: .title3) private var halfLineLarge: CGFloat = 14
-    @ScaledMetric(relativeTo: .footnote) private var timeWidth: CGFloat = 46
-
-    private static let markerSlot: CGFloat = 28
-    private static let dot: CGFloat = 9
-
-    var body: some View {
-        let top = prominent ? padLarge : pad
-        let centerY = top + (prominent ? halfLineLarge : halfLine)
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(Format.clock(item.time))
-                .font(.formaCaption.monospacedDigit())
-                .foregroundStyle(Theme.textTertiary)
-                .frame(width: timeWidth, alignment: .trailing)
-            Text(item.title)
-                .font(prominent ? Font.system(.title3, design: .rounded, weight: .semibold) : Font.formaRowTitle)
-                .lineLimit(prominent ? 3 : 2)
-                .padding(.leading, Self.markerSlot)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            kcal
-        }
-        .foregroundStyle(item.isPlanned ? Theme.textSecondary : Theme.textPrimary)
-        .padding(.vertical, top)
-        .background(alignment: .topLeading) { rail(centerY: centerY) }
-        .contentShape(Rectangle())
-    }
-
-    private var kcal: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(item.kcal.map { FoodText.number($0) } ?? "–")
-                .font(prominent ? Font.formaNumber : Font.formaValue)
-            Text("kcal")
-                .font(.formaCaption)
-                .foregroundStyle(Theme.textSecondary)
-        }
-        .padding(.leading, Space.s2)
-    }
-
-    /// Senkrechte Haarlinie mit Punkt. Die erste Zeile beginnt am Punkt, die letzte endet dort.
-    private func rail(centerY: CGFloat) -> some View {
-        let x = timeWidth + Self.markerSlot / 2
-        return ZStack(alignment: .topLeading) {
-            Rectangle()
-                .fill(Theme.hairline)
-                .frame(width: 1)
-                .padding(.top, isFirst ? centerY : 0)
-                .frame(maxHeight: isLast ? centerY : CGFloat.infinity, alignment: .top)
-            Group {
-                if item.isPlanned {
-                    Circle()
-                        .fill(Theme.background)
-                        .overlay(Circle().strokeBorder(Theme.textTertiary, lineWidth: 1.2))
-                } else {
-                    Circle().fill(Theme.accent)
-                }
-            }
-            .frame(width: Self.dot, height: Self.dot)
-            .offset(x: -Self.dot / 2 + 0.5, y: centerY - Self.dot / 2)
-        }
-        .padding(.leading, x)
     }
 }
 

@@ -19,6 +19,7 @@ enum CoachNotifier {
     static var morningEnabled: Bool { UserDefaults.standard.object(forKey: morningKey) as? Bool ?? true }
     static var bedtimeEnabled: Bool { UserDefaults.standard.object(forKey: bedtimeKey) as? Bool ?? true }
     static var showValues: Bool { UserDefaults.standard.bool(forKey: detailsKey) }
+    private static let lastMealID = "forma.lastmeal"
     private static let bedtimeIDKey = "forma.coach.pendingBedtimeID"
     private static let stagedBedtimeIDsKey = "forma.coach.stagedBedtimeIDs"
     private static var bedtimeRevision = UUID()
@@ -150,14 +151,11 @@ enum CoachNotifier {
         guard bedtimeRevision == token, hub.canScheduleCoach(generation), enabled() else { return nil }
         if status == .denied { removeBedtimeReminder(defaults: defaults, remove: remove) }
         guard status == .authorized else { return nil }
-        guard let need = hub.measuredSleepNeed else {
-            if planChanged || (confirmedBySync && hub.bedtimeBasisIsConfirmedMissing) {
-                removeBedtimeReminder(defaults: defaults, remove: remove)
-            }
-            return nil
-        }
+        // Fehlende Messdaten entfernen die Erinnerung nicht mehr: der Plan rechnet mit Basis oder eigenem Wert.
+        let sleepPlan = SleepPlanner.load(in: defaults)
+        let need = hub.sleepNeed(for: sleepPlan).duration
         let cutoff = now.addingTimeInterval(60)
-        guard let plan = SleepPlanner.load(in: defaults).nextReminderWindow(after: cutoff, sleepNeed: need) else {
+        guard let plan = sleepPlan.nextReminderWindow(after: cutoff, sleepNeed: need) else {
             if planChanged { removeBedtimeReminder(defaults: defaults, remove: remove) }
             return nil
         }
@@ -173,12 +171,35 @@ enum CoachNotifier {
         utc.timeZone = .gmt
         var components = utc.dateComponents([.year, .month, .day, .hour, .minute, .second], from: plan.reminder)
         components.timeZone = utc.timeZone
-        return await replaceBedtimeReminder(id: id, defaults: defaults, isCurrent: {
+        let issue = await replaceBedtimeReminder(id: id, defaults: defaults, isCurrent: {
             bedtimeRevision == token && hub.canScheduleCoach(generation) && enabled()
         }, enqueue: {
             try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content,
                 trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)))
         }, remove: remove)
+        // Erst nach dem Ersetzen: `replaceBedtimeReminder` räumt alle Kennungen aus `bedtimeIDs` ab, auch die der Mahlzeit.
+        if issue == nil, bedtimeRevision == token, hub.canScheduleCoach(generation), enabled() {
+            await scheduleLastMealReminder(bed: plan.bed, now: now, defaults: defaults)
+        }
+        return issue
+    }
+
+    /// Abend-Landebahn: eigene Erinnerung zur letzten Mahlzeit. Der Abstand lernt `SleepPlanView` aus dem Food-Log.
+    private static func scheduleLastMealReminder(bed: Date, now: Date, defaults: UserDefaults) async {
+        let stored = defaults.integer(forKey: EveningLanding.mealLeadKey)
+        let lead = stored > 0 ? TimeInterval(stored) * 60 : EveningLanding.defaultMealLead
+        guard let time = EveningLanding(bed: bed, mealLead: lead).time(of: .lastMeal), time > now.addingTimeInterval(60) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Letzte Mahlzeit"
+        content.body = "Iss jetzt zuletzt, damit der Schlaf um \(Format.clock(bed)) ungestört bleibt."
+        content.sound = .default
+        content.threadIdentifier = "coach"
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        var components = utc.dateComponents([.year, .month, .day, .hour, .minute, .second], from: time)
+        components.timeZone = utc.timeZone
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(
+            identifier: lastMealID, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)))
     }
 
     static func removeBedtimeReminder() {
@@ -235,6 +256,7 @@ enum CoachNotifier {
         var ids = Set(defaults.stringArray(forKey: stagedBedtimeIDsKey) ?? [])
         if let id = defaults.string(forKey: bedtimeIDKey) { ids.insert(id) }
         ids.insert("forma.bedtime")
+        ids.insert(lastMealID)
         return ids.sorted()
     }
 

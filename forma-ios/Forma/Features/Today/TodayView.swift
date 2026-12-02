@@ -12,6 +12,10 @@ struct TodayView: View {
     @State private var briefing: MorningBriefing?
     /// Gemessene Breite des Kopfs; der Recovery-Bogen richtet sich danach.
     @State private var headerWidth: CGFloat = 358
+    @AppStorage(TodayFocus.key) private var focusMode = false
+    @State private var riverDetail: DayRiverModel.Kind?
+
+    init() { TodayTile.migrateStorage() }
 
     var body: some View {
         let minute = Calendar.forma.dateInterval(of: .minute, for: .now)?.start ?? .now
@@ -26,6 +30,9 @@ struct TodayView: View {
             }
             .navigationDestination(for: RingKind.self) { kind in
                 TodayRingPage(kind: kind)
+            }
+            .navigationDestination(item: $riverDetail) { kind in
+                TodayRiverPage(kind: kind)
             }
         }
         .onChange(of: app.selectedTab, initial: true) { _, tab in
@@ -50,7 +57,7 @@ struct TodayView: View {
 
     private var canOpenMorningBriefing: Bool {
         !FormaApp.isUITest && app.launchReady && scenePhase == .active && app.selectedTab == .today
-            && !app.showProfile && !app.showPlus && !app.trainingHomeOpen && app.liveWorkout == nil
+            && !app.showProfile && !app.showCoach && !app.trainingHomeOpen && app.liveWorkout == nil
             && !app.isWorkoutSummaryActive
     }
 
@@ -77,10 +84,22 @@ struct TodayView: View {
                         Button("Aktualisieren", systemImage: "arrow.clockwise") {
                             Task { await hub.refresh() }
                         }
+                        Button(focusMode ? "Alle Kacheln zeigen" : "Nur das Nächste", systemImage: focusMode ? "square.grid.2x2" : "scope") {
+                            focusMode.toggle()
+                        }
                     }
                     .padding(.bottom, Space.s2)
-                InlineTileStack<TodayTile, AnyView>(storageKey: "forma.tiles.today.v2") { kind in
-                    tile(kind, snapshot: snapshot, recent: recent, hours: hours, signals: signals, period: period)
+                if focusMode {
+                    TodayNextOnly(bedtime: nextBedtime(at: now),
+                                  streakDays: GoalStreak.current(endingAt: now, history: recent, forgiving: true).days)
+                } else {
+                    NextActionStrip()
+                    DayRiver(signals: signals, now: now) { kind in
+                        if kind == .meal { app.selectTab(.food) } else { riverDetail = kind }
+                    }
+                    InlineTileStack<TodayTile, AnyView>(storageKey: TodayTile.storageKey) { kind in
+                        tile(kind, snapshot: snapshot, recent: recent, hours: hours, signals: signals, period: period)
+                    }
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: period)
@@ -106,6 +125,12 @@ struct TodayView: View {
         }
         .refreshable { await hub.refresh() }
         .formaScreen(tint: snapshot.recovery.map(Theme.recovery))
+    }
+
+    /// Bettzeit des nächsten Schlaffensters für das Band „noch 40 Min bis Bettzeit“.
+    private func nextBedtime(at now: Date) -> Date? {
+        let plan = SleepPlanner.load(in: FoodSettings.store(isSample: hub.isSample))
+        return plan.nextWindow(after: now, sleepNeed: hub.sleepNeed(for: plan).duration)?.bed
     }
 
     // MARK: Karten
@@ -362,6 +387,29 @@ private struct StepArcView: View {
                 withAnimation(reduceMotion ? nil : .spring(response: 0.9, dampingFraction: 0.85)) { shown = latest }
             }
             .accessibilityHidden(true)
+    }
+}
+
+/// Detailseite zu einer Marke im Tagesfluss: Schlaf und Training öffnen den jeweiligen Ring, Stress den Stress Monitor.
+private struct TodayRiverPage: View {
+    @Environment(DataHub.self) private var hub
+    let kind: DayRiverModel.Kind
+
+    var body: some View {
+        let today = Date.now.startOfDay
+        let recent = hub.days
+        let day = recent.last { $0.date == today } ?? DayMetrics(date: today)
+        let snapshot = DashboardDay(day: day, history: recent)
+        switch kind {
+        case .sleep:
+            RingDetailView(kind: .sleep, snapshot: snapshot, history: hub.dashboardHistory(recent: recent))
+        case .workout:
+            RingDetailView(kind: .strain, snapshot: snapshot, history: hub.dashboardHistory(recent: recent))
+        case .stress, .meal:
+            StressDetail(signals: DaySignals(day: day, hours: hub.isSample ? HourlyMetrics.samples(for: day) : hub.hours,
+                                             history: snapshot.history),
+                         history: hub.dashboardHistory(recent: recent))
+        }
     }
 }
 

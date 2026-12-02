@@ -32,7 +32,9 @@ struct TileLayoutToggle: View {
 struct StoredTileLayoutToggle: View {
     @AppStorage private var layout: MeasurementTileLayout
 
-    init(key: String) { _layout = AppStorage(wrappedValue: .cards, key) }
+    init(key: String) {
+        _layout = AppStorage(wrappedValue: key == HealthMonitor.layoutKey ? .columns : .cards, key)
+    }
 
     var body: some View { TileLayoutToggle(layout: $layout) }
 }
@@ -40,7 +42,7 @@ struct StoredTileLayoutToggle: View {
 /// Tageswerte und persönlicher Bereich. Jede Kachel führt direkt zum zugehörigen Verlauf.
 struct HealthMonitor: View {
     static let layoutKey = "forma.tiles.vitals.layout"
-    @AppStorage(HealthMonitor.layoutKey) private var layout = MeasurementTileLayout.cards
+    @AppStorage(HealthMonitor.layoutKey) private var layout = MeasurementTileLayout.columns
     @Environment(\.tilesEditing) private var editing
     @State private var showOverview = false
     let snapshot: DashboardDay

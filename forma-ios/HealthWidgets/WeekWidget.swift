@@ -180,9 +180,9 @@ private struct WeekWidgetView: View {
         switch metric {
         case .recovery:
             switch WeekWidgetSnapshot.recoveryColor(for: score) {
-            case .some(.green): return Color(sharedHex: 0x16EC06)
-            case .some(.yellow): return Color(sharedHex: 0xFFDE00)
-            case .some(.red): return Color(sharedHex: 0xFF0026)
+            case .some(.green): return style.palette.recoveryColor(level: 0)
+            case .some(.yellow): return style.palette.recoveryColor(level: 1)
+            case .some(.red): return style.palette.recoveryColor(level: 2)
             case .none: return ink
             }
         case .strain: return style.strain

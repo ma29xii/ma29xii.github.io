@@ -26,6 +26,7 @@ struct HealthView: View {
     @Environment(DataHub.self) private var hub
     @Query(sort: \WorkoutSession.start, order: .reverse) private var sessions: [WorkoutSession]
     @State private var editingTiles = false
+    @State private var collapsed = false
     @Namespace private var zoom
 
     var body: some View {
@@ -52,6 +53,15 @@ struct HealthView: View {
                             .buttonStyle(.plain)
                             .matchedTransitionSource(id: "health.age", in: zoom)
                             .accessibilityIdentifier("health.age")
+                            // Kopf-Kollaps: Der Kreis schrumpft und blendet aus, sobald er nach oben wegläuft.
+                            .scrollTransition(axis: .vertical) { content, phase in
+                                content
+                                    .scaleEffect(1 + 0.3 * min(0, phase.value))
+                                    .opacity(1 + 0.8 * min(0, phase.value))
+                            }
+                            if let account = bodyAgeAccount(hub: hub, sessions: sessions) {
+                                YearsAccountLine(account: account)
+                            }
                             HealthAgeOverview(result: result)
                         }
                     } else {
@@ -73,9 +83,16 @@ struct HealthView: View {
             .dashboardScreen()
             .navigationTitle("Health")
             .navigationBarTitleDisplayMode(.inline)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 170 } action: { _, new in
+                collapsed = new
+            }
             .toolbar {
+                if collapsed, case .ready(let result) = age {
+                    ToolbarItem(placement: .principal) { HealthAgeMini(result: result) }
+                }
                 ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
             }
+            .animation(FormaMotion.flow, value: collapsed)
             .navigationDestination(for: MetricKind.self) { MetricDetailView(kind: $0) }
         }
     }

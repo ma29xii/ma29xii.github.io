@@ -342,9 +342,9 @@ private struct DayWidgetView: View {
     private var levelTint: Color {
         guard style.usesAppColors else { return style.ink }
         switch level {
-        case 0: return Color(sharedHex: 0x16EC06)
-        case 1: return Color(sharedHex: 0xFFDE00)
-        case 2: return Color(sharedHex: 0xFF0026)
+        case 0: return style.palette.recoveryColor(level: 0)
+        case 1: return style.palette.recoveryColor(level: 1)
+        case 2: return style.palette.recoveryColor(level: 2)
         default: return style.muted
         }
     }

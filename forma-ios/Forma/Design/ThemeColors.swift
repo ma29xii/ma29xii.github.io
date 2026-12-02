@@ -2,11 +2,13 @@ import SwiftUI
 import UIKit
 
 /// Eigene Farbwahl (Profil → Design), pro Gerät gespeichert. `nil` heißt: Standard des Designs.
-/// Die Recovery-Ampel ist bewusst nicht dabei.
+/// Recovery-Ampel: `recoveryScheme` wählt den Satz, `recoveryCustom` hält die drei Stufen von „Eigene“.
 struct ThemeOverrides: Equatable, Sendable {
     var accent: UInt32?
     var strain: UInt32?
     var sleep: UInt32?
+    var recoveryScheme: RecoveryScheme?
+    var recoveryCustom: RecoveryPalette?
 
     static let defaultStrain: UInt32 = 0x0093E7
     static let defaultSleep: UInt32 = 0x8E8CFF
@@ -14,6 +16,8 @@ struct ThemeOverrides: Equatable, Sendable {
     static let accentKey = "forma.color.accent"
     static let strainKey = "forma.color.strain"
     static let sleepKey = "forma.color.sleep"
+    static let recoverySchemeKey = "forma.color.recovery.scheme"
+    static let recoveryCustomKeys = ["forma.color.recovery.high", "forma.color.recovery.mid", "forma.color.recovery.low"]
 
     var isEmpty: Bool { self == ThemeOverrides() }
 
@@ -22,12 +26,24 @@ struct ThemeOverrides: Equatable, Sendable {
             guard let number = defaults.object(forKey: key) as? Int, (0...0xFFFFFF).contains(number) else { return nil }
             return UInt32(number)
         }
-        return ThemeOverrides(accent: value(accentKey), strain: value(strainKey), sleep: value(sleepKey))
+        let custom = recoveryCustomKeys.map(value)
+        var overrides = ThemeOverrides(accent: value(accentKey), strain: value(strainKey), sleep: value(sleepKey))
+        overrides.recoveryScheme = defaults.string(forKey: recoverySchemeKey).flatMap(RecoveryScheme.init(rawValue:))
+        if let high = custom[0], let mid = custom[1], let low = custom[2] {
+            overrides.recoveryCustom = RecoveryPalette(high: high, mid: mid, low: low)
+        }
+        return overrides
     }
 
     func save(to defaults: UserDefaults) {
         for (key, value) in [(Self.accentKey, accent), (Self.strainKey, strain), (Self.sleepKey, sleep)] {
             if let value { defaults.set(Int(value), forKey: key) } else { defaults.removeObject(forKey: key) }
+        }
+        if let recoveryScheme { defaults.set(recoveryScheme.rawValue, forKey: Self.recoverySchemeKey) }
+        else { defaults.removeObject(forKey: Self.recoverySchemeKey) }
+        let custom = recoveryCustom.map { [$0.high, $0.mid, $0.low] }
+        for (index, key) in Self.recoveryCustomKeys.enumerated() {
+            if let custom { defaults.set(Int(custom[index]), forKey: key) } else { defaults.removeObject(forKey: key) }
         }
     }
 
@@ -64,6 +80,7 @@ struct ThemeOverrides: Equatable, Sendable {
 /// Profil → Design: Akzent- und Ringfarben wählen, Vorschau live, „Zurücksetzen“.
 struct ThemeColorPicker: View {
     private let store = ThemeStore.shared
+    @State private var customRejected = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s4) {
@@ -74,6 +91,7 @@ struct ThemeColorPicker: View {
                 identifier: "strain") { value in store.setColors { $0.strain = value } }
             row("Sleep", selected: store.overrides.sleep, fallback: ThemeOverrides.defaultSleep,
                 identifier: "sleep") { value in store.setColors { $0.sleep = value } }
+            recoverySection
             Button("Zurücksetzen") { store.resetColors() }
                 .font(.formaRowTitle)
                 .foregroundStyle(store.overrides.isEmpty ? Theme.textQuaternary : Theme.accent)
@@ -82,6 +100,75 @@ struct ThemeColorPicker: View {
                 .accessibilityIdentifier("theme.colors.reset")
         }
         .padding(.vertical, Space.s2)
+    }
+
+    // MARK: Recovery-Ampel
+
+    private var recoveryScheme: RecoveryScheme { store.overrides.recoveryScheme ?? .classic }
+
+    private var recoverySection: some View {
+        let palette = store.roles.recoveryPalette
+        return VStack(alignment: .leading, spacing: Space.s2) {
+            Text("Recovery").formaLabelStyle()
+            ScrollView(.horizontal) {
+                HStack(spacing: Space.s2) {
+                    ForEach(RecoveryScheme.allCases, id: \.self) { scheme in schemeChip(scheme) }
+                }
+            }
+            .scrollClipDisabled()
+            HStack(spacing: Space.s2) {
+                ForEach(0..<3, id: \.self) { level in
+                    Circle().fill(Color(hex: palette.hex(level: level))).frame(width: 20, height: 20)
+                }
+            }
+            .accessibilityHidden(true)
+            if recoveryScheme == .custom {
+                let custom = store.overrides.recoveryCustom ?? .classic
+                row("Gut", selected: custom.high, fallback: RecoveryPalette.classic.high, identifier: "recovery.high") {
+                    setCustom(high: $0 ?? RecoveryPalette.classic.high)
+                }
+                row("Mittel", selected: custom.mid, fallback: RecoveryPalette.classic.mid, identifier: "recovery.mid") {
+                    setCustom(mid: $0 ?? RecoveryPalette.classic.mid)
+                }
+                row("Niedrig", selected: custom.low, fallback: RecoveryPalette.classic.low, identifier: "recovery.low") {
+                    setCustom(low: $0 ?? RecoveryPalette.classic.low)
+                }
+                if customRejected {
+                    Text("Zu ähnlich").font(.formaCaption).foregroundStyle(Theme.warning)
+                } else if ColorRoles.hasLowContrast(custom, on: ThemeOverrides.hex(of: store.current.card)) {
+                    Text("Schwer lesbar").font(.formaCaption).foregroundStyle(Theme.warning)
+                }
+            }
+        }
+    }
+
+    private func schemeChip(_ scheme: RecoveryScheme) -> some View {
+        let isSelected = recoveryScheme == scheme
+        return Button {
+            customRejected = false
+            store.setColors { $0.recoveryScheme = scheme == .classic ? nil : scheme }
+        } label: {
+            Text(scheme.title)
+                .font(.formaCaptionStrong)
+                .foregroundStyle(isSelected ? Theme.onSelection : Theme.textPrimary)
+                .padding(.horizontal, Space.s4)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(isSelected ? Theme.selection : Theme.plate))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityIdentifier("theme.recovery.scheme.\(scheme.rawValue)")
+    }
+
+    /// Übernimmt eine eigene Stufe nur, wenn die drei Stufen danach nicht fast gleich sind.
+    private func setCustom(high: UInt32? = nil, mid: UInt32? = nil, low: UInt32? = nil) {
+        var next = store.overrides.recoveryCustom ?? .classic
+        next.high = high ?? next.high
+        next.mid = mid ?? next.mid
+        next.low = low ?? next.low
+        customRejected = !ColorRoles.isAcceptable(next)
+        guard !customRejected else { return }
+        store.setColors { $0.recoveryScheme = .custom; $0.recoveryCustom = next }
     }
 
     /// Zwei Ringe in den gewählten Farben und ein Knopf im Akzent.

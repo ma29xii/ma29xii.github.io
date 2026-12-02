@@ -3,113 +3,71 @@ import PhotosUI
 import UserNotifications
 import UIKit
 
+/// Startseite der Einstellungen: Foto und Name, Suche und eine Zeile je Bereich mit Vorschau rechts.
+/// Die Bereiche wohnen auf eigenen Seiten (`SettingsPages`, `SettingsAppearance`); die Suche läuft über `SettingsIndex`.
 struct ProfileView: View {
     @Environment(DataHub.self) private var hub
     @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     @AppStorage("forma.birthYear") private var birthYear = 0
     @AppStorage("forma.sex") private var sexRaw = BiologicalSex.unknown.rawValue
     @AppStorage("forma.bodyWeightKg") private var weightKg = 0.0
-    @AppStorage(BackgroundRefresh.plannedKey) private var refreshPlanned = 0.0
-    @AppStorage(BackgroundRefresh.errorKey) private var refreshError = ""
-    @AppStorage(BackgroundRefresh.attemptKey) private var refreshAttempt = 0.0
     @AppStorage(CoachProviders.consentKey) private var coachConsent = false
     @AppStorage(CoachProviders.photoConsentKey) private var coachPhotoConsent = false
     @AppStorage(FoodSettings.photoConsentKey) private var foodPhotoConsent = false
+    @AppStorage(ThemeStore.key) private var themeRaw = AppTheme.standard.rawValue
+    @AppStorage(Calendar.weekStartKey) private var weekStart = Calendar.defaultWeekStart
+    @AppStorage(CoachNotifier.morningKey) private var morningReport = true
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var photoError: String?
     @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
-    @State private var confirmDisconnect = false
-    @State private var showBody = false
-    @State private var showAchievements = false
-    @AppStorage(CoachNotifier.morningKey) private var morningReport = true
-    @AppStorage(CoachNotifier.bedtimeKey) private var bedtimeReminder = true
-    @AppStorage(CoachNotifier.detailsKey) private var notificationValues = false
-    @AppStorage(Calendar.weekStartKey) private var weekStart = Calendar.defaultWeekStart
+    @State private var query = ""
+    @State private var path: [SettingsDestination] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
                 photoSection
 
-                Section {
-                    // Button statt NavigationLink: die Liste zeichnet sonst automatisch einen Pfeil.
-                    Button { showBody = true } label: {
-                        SettingsRow(title: "Body", systemImage: "figure.stand")
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Section {
+                        // Button statt NavigationLink: die Liste zeichnet sonst automatisch einen Pfeil.
+                        Button { path.append(.body) } label: {
+                            SettingsRow(title: "Body", systemImage: "figure.stand")
+                        }
+                        .accessibilityIdentifier("Body")
+                        Button { path.append(.achievements) } label: {
+                            SettingsRow(title: "Erfolge", systemImage: "seal")
+                        }
+                        .accessibilityIdentifier("profile.achievements")
                     }
-                    .accessibilityIdentifier("Body")
-                    Button { showAchievements = true } label: {
-                        SettingsRow(title: "Erfolge", systemImage: "seal")
-                    }
-                    .accessibilityIdentifier("profile.achievements")
-                }
-                .listRowBackground(Theme.card)
+                    .listRowBackground(Theme.card)
 
-                Section {
-                    ThemePicker()
-                        .listRowInsets(EdgeInsets())
-                    ThemeColorPicker()
-                } header: {
-                    Text("Design").formaLabelStyle()
-                }
-                .listRowBackground(Theme.card)
-
-                Section {
-                    Picker("Wochenstart", selection: $weekStart) {
-                        Text("Montag").tag(2)
-                        Text("Sonntag").tag(1)
-                    }
-                    .accessibilityIdentifier("profile.weekStart")
-                } header: {
-                    Text("Allgemein").formaLabelStyle()
-                }
-                .listRowBackground(Theme.card)
-
-                sourceSection
-
-                consentSection
-
-                Section {
-                    if notificationStatus == .notDetermined {
-                        Button {
-                            Task {
-                                _ = await CoachNotifier.requestPermission()
-                                notificationStatus = await CoachNotifier.authorizationStatus()
+                    Section {
+                        ForEach(SettingsSection.allCases) { section in
+                            Button { path.append(.page(section, focus: nil)) } label: {
+                                SettingsRow(title: section.title, systemImage: section.systemImage,
+                                            detail: preview(section), dot: section == .appearance ? Theme.accent : nil)
                             }
-                        } label: {
-                            SettingsRow(title: "Mitteilungen erlauben", systemImage: "bell")
-                        }
-                    } else {
-                        Button {
-                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                        } label: {
-                            SettingsRow(title: "Mitteilungen", systemImage: "bell",
-                                        detail: ProfileText.notifications(notificationStatus), external: true)
+                            .accessibilityIdentifier("settings.section.\(section.rawValue)")
                         }
                     }
-                    Toggle("Coach am Morgen", isOn: $morningReport)
-                        .accessibilityIdentifier("profile.notify.morning")
-                    Toggle("Bettzeit-Erinnerung", isOn: $bedtimeReminder)
-                        .accessibilityIdentifier("profile.notify.bedtime")
-                    Toggle("Werte in der Mitteilung", isOn: $notificationValues)
-                        .accessibilityIdentifier("profile.notify.values")
-                } header: {
-                    Text("Mitteilungen").formaLabelStyle()
-                }
-                .listRowBackground(Theme.card)
+                    .listRowBackground(Theme.card)
 
-                Section {
-                } footer: {
-                    Text("Health \(ProfileText.version)")
-                        .font(.formaCaption)
-                        .foregroundStyle(Theme.textTertiary)
-                        .frame(maxWidth: .infinity)
+                    Section {
+                    } footer: {
+                        Text("Health \(ProfileText.version)")
+                            .font(.formaCaption)
+                            .foregroundStyle(Theme.textTertiary)
+                            .frame(maxWidth: .infinity)
+                    }
+                } else {
+                    searchResults
                 }
             }
-            .navigationDestination(isPresented: $showBody) { BodyProfileView() }
-            .navigationDestination(isPresented: $showAchievements) {
-                AchievementsView(healthScope: hub.achievementHealthScope, isSample: hub.isSample)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Suchen")
+            .navigationDestination(for: SettingsDestination.self) { destination in
+                destinationView(destination)
             }
             .formaScreen()
             .refreshable { await hub.syncAndNotify(background: false) }
@@ -118,13 +76,7 @@ struct ProfileView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
             }
-            .confirmationDialog("Google Health trennen?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
-                Button("Trennen", role: .destructive) { hub.disconnectGoogle() }
-            } message: {
-                Text("Health liest dann keine neuen Werte mehr. Du kannst jederzeit wieder verbinden.")
-            }
             .task { notificationStatus = await CoachNotifier.authorizationStatus() }
-            .onChange(of: bedtimeReminder) { _, _ in hub.profileChanged() }
             .task(id: selectedPhoto) {
                 guard let photo = selectedPhoto else { return }
                 photoError = nil
@@ -145,50 +97,57 @@ struct ProfileView: View {
         }
     }
 
-    // MARK: Freigaben
+    // MARK: Suche und Ziele
 
-    /// Nur Widerruf: Zustimmen geschieht dort, wo der Text erklärt, was gesendet wird (Coach-Dialog, Essensfoto).
-    /// Der Chat-Widerruf läuft über `CoachProviders`: Er beendet auch laufende Anfragen und nimmt beide Foto-Freigaben mit.
-    @ViewBuilder private var consentSection: some View {
-        if coachConsent || coachPhotoConsent || foodPhotoConsent {
-            Section {
-                if coachConsent {
-                    revokeRow("Fragen an den Online-Coach", systemImage: "cloud", id: "profile.consent.chat",
-                              note: "Danach geht nichts mehr online, auch keine Fotos. Der Coach antwortet auf dem iPhone.") {
-                        CoachProviders.revokeChatConsent()
-                    }
-                }
-                if coachPhotoConsent {
-                    revokeRow("Fotos im Chat", systemImage: "photo", id: "profile.consent.chatPhotos",
-                              note: "Fotos im Chat werden nicht mehr gesendet. Fragen ohne Foto gehen weiter online.") {
-                        coachPhotoConsent = false
-                    }
-                }
-                if foodPhotoConsent {
-                    revokeRow("Fotos beim Essen", systemImage: "fork.knife", id: "profile.consent.foodPhotos",
-                              note: "Essensfotos werden nicht mehr zur Analyse gesendet. Der Chat bleibt online.") {
-                        CoachProviders.revokeFoodPhotoConsent()
-                    }
-                }
-            } header: {
-                Text("Freigaben").formaLabelStyle()
+    @ViewBuilder private var searchResults: some View {
+        let results = SettingsIndex.search(query)
+        Section {
+            if results.isEmpty {
+                Text("Keine Treffer")
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(minHeight: 44, alignment: .leading)
             }
-            .listRowBackground(Theme.card)
+            ForEach(results) { entry in
+                Button { path.append(.page(entry.section, focus: entry.id)) } label: {
+                    SettingsRow(title: entry.title, systemImage: entry.section.systemImage, detail: entry.section.title)
+                }
+                .accessibilityIdentifier("settings.result.\(entry.id)")
+            }
+        }
+        .listRowBackground(Theme.card)
+    }
+
+    @ViewBuilder private func destinationView(_ destination: SettingsDestination) -> some View {
+        switch destination {
+        case .body:
+            BodyProfileView()
+        case .achievements:
+            AchievementsView(healthScope: hub.achievementHealthScope, isSample: hub.isSample)
+        case .page(let section, let focus):
+            switch section {
+            case .appearance: SettingsAppearancePage(focus: focus)
+            case .sources: SettingsSourcesPage(focus: focus)
+            case .notifications: SettingsNotificationsPage(focus: focus)
+            case .coach: SettingsCoachPage(focus: focus)
+            case .food: SettingsFoodPage(focus: focus)
+            case .training: SettingsTrainingPage(focus: focus)
+            case .general: SettingsGeneralPage(focus: focus)
+            case .privacy: SettingsPrivacyPage(focus: focus)
+            }
         }
     }
 
-    private func revokeRow(_ title: String, systemImage: String, id: String, note: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: Space.s2) {
-                SettingsRow(title: title, systemImage: systemImage, detail: "Widerrufen")
-                Text(note)
-                    .font(.formaCaption)
-                    .foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+    /// Kurzwert rechts in der Zeile.
+    private func preview(_ section: SettingsSection) -> String? {
+        switch section {
+        case .appearance: AppTheme.resolve(themeRaw).title
+        case .sources: ProfileText.sourceSummary(hub.google)
+        case .notifications: ProfileText.notifications(notificationStatus)
+        case .coach: morningReport ? "Morgens an" : "Aus"
+        case .food, .training: nil
+        case .general: weekStart == 1 ? "Sonntag" : "Montag"
+        case .privacy: ProfileText.consentSummary(count: [coachConsent, coachPhotoConsent, foodPhotoConsent].filter { $0 }.count)
         }
-        .accessibilityHint("Gibt diese Freigabe zurück")
-        .accessibilityIdentifier(id)
     }
 
     private var bodySummary: String? {
@@ -250,100 +209,6 @@ struct ProfileView: View {
         } catch {
             photoError = "Das Profilbild konnte nicht entfernt werden."
         }
-    }
-
-    // MARK: Datenquelle
-
-    private var sourceSection: some View {
-        let status = GoogleStatus(hub.google, refreshing: !hub.isSample && hub.isLoading)
-        return Section {
-            HStack(spacing: Space.s3) {
-                Image(systemName: "heart.text.square.fill")
-                    .font(.system(size: 18))
-                    .foregroundStyle(Theme.textPrimary)
-                    .frame(width: 36, height: 36)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.cardRaised))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Google Health").font(.formaRowTitle)
-                    HStack(spacing: 6) {
-                        Circle().fill(status.tone.color).frame(width: 7, height: 7).accessibilityHidden(true)
-                        Text(status.title).font(.formaCaption).foregroundStyle(Theme.textSecondary)
-                    }
-                }
-                Spacer(minLength: Space.s2)
-                if status.isBusy { ProgressView() }
-            }
-            .frame(minHeight: 52)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("profile.google.status")
-
-            if let note = hub.syncNote, status.tone != .problem {
-                Text(note).font(.formaCaption).foregroundStyle(Theme.warning)
-            }
-
-            if let detail = status.detail {
-                Text(detail)
-                    .font(.formaCaption)
-                    .foregroundStyle(status.tone == .problem ? Theme.warning : Theme.textSecondary)
-            }
-
-            switch hub.google {
-            case .connected:
-                if !hub.isSample, !hub.isLoading, let lastCheck = hub.lastGoogleCheck,
-                   lastCheck != hub.lastUpdate || !hub.hasGoogleMeasurementsForToday {
-                    VStack(alignment: .leading, spacing: Space.s1) {
-                        if lastCheck != hub.lastUpdate {
-                            Text("Letzter Abruf · \(ProfileText.stamp(lastCheck, now: .now))")
-                        }
-                        if !hub.hasGoogleMeasurementsForToday {
-                            Text("Für heute sind noch keine Messwerte verfügbar.")
-                        }
-                    }
-                    .font(.formaCaption)
-                    .foregroundStyle(Theme.textSecondary)
-                }
-                Button {
-                    if hub.isSample {
-                        hub.preferredSource = .google
-                    } else {
-                        Task { await hub.refresh() }
-                    }
-                } label: {
-                    Label(hub.isSample ? "Echte Daten anzeigen" : "Jetzt aktualisieren",
-                          systemImage: "arrow.triangle.2.circlepath")
-                }
-                .disabled(hub.isLoading)
-                if let plan = ProfileText.backgroundPlan(
-                    planned: refreshPlanned > 0 ? Date(timeIntervalSince1970: refreshPlanned) : nil,
-                    error: refreshError,
-                    attempt: refreshAttempt > 0 ? Date(timeIntervalSince1970: refreshAttempt) : nil) {
-                    DisclosureGroup("Hintergrundaktualisierung") {
-                        Text(plan.text)
-                            .font(.formaCaption)
-                            .foregroundStyle(plan.isProblem ? Theme.warning : Theme.textSecondary)
-                            .accessibilityIdentifier("profile.refresh.plan")
-                    }
-                }
-                Button("Google Health trennen", role: .destructive) { confirmDisconnect = true }
-            case .disconnected, .failed:
-                Button {
-                    Task { await connect() }
-                } label: {
-                    Label("Mit Google Health verbinden", systemImage: "link")
-                }
-            case .connecting, .notConfigured:
-                EmptyView()
-            }
-        } header: {
-            Text("Datenquelle").formaLabelStyle()
-        }
-        .listRowBackground(Theme.card)
-    }
-
-    private func connect() async {
-        await hub.connectGoogle()
-        if case .connected = hub.google, hub.isSample { hub.preferredSource = .google }
     }
 }
 
@@ -429,6 +294,22 @@ enum ProfileText {
         return "\(day), \(Format.clock(date))"
     }
 
+    /// Kurzwert der Zeile „Datenquellen“.
+    static func sourceSummary(_ connection: GoogleConnection) -> String {
+        switch connection {
+        case .connected: "Verbunden"
+        case .connecting: "Verbinde …"
+        case .failed: "Unterbrochen"
+        case .disconnected: "Nicht verbunden"
+        case .notConfigured: "Vorschau"
+        }
+    }
+
+    /// Kurzwert der Zeile „Datenschutz & Daten“.
+    static func consentSummary(count: Int) -> String {
+        count == 0 ? "Keine Freigaben" : count == 1 ? "1 Freigabe" : "\(count) Freigaben"
+    }
+
     static func notifications(_ status: UNAuthorizationStatus) -> String {
         switch status {
         case .authorized, .provisional, .ephemeral: "An"
@@ -438,36 +319,6 @@ enum ProfileText {
     }
 }
 
-/// Zeile in den Einstellungen: Symbol im Graphit-Feld, Titel, Wert rechts.
-private struct SettingsRow: View {
-    let title: String
-    let systemImage: String
-    var detail: String? = nil
-    var external = false
-
-    var body: some View {
-        HStack(spacing: Space.s3) {
-            Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Theme.textPrimary)
-                .frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.cardRaised))
-                .accessibilityHidden(true)
-            Text(title).foregroundStyle(Theme.textPrimary)
-            Spacer(minLength: Space.s2)
-            if let detail {
-                Text(detail).font(.formaBody).foregroundStyle(Theme.textSecondary).lineLimit(1)
-            }
-            if external {
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.textQuaternary)
-                    .accessibilityHidden(true)
-            }
-        }
-        .frame(minHeight: 44)
-    }
-}
 
 private struct BodyProfileView: View {
     @Environment(DataHub.self) private var hub

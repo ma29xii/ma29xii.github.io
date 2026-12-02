@@ -2,8 +2,8 @@ import SwiftData
 import SwiftUI
 import UIKit
 
-/// Food-Tab (F7-05): eine Frage – „Wie stehe ich heute?“. Oben eine Zahl, darunter die Zeitleiste des Tages,
-/// unten ein einziger „Erfassen“-Knopf.
+/// Food-Tab (F8): oben die Ringe („Wie stehe ich heute?“), darunter der Tag in Mahlzeiten mit getrennten
+/// erfassten und geplanten kcal, unten die eine Hauptaktion „Essen hinzufügen“.
 struct FoodHomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -39,9 +39,11 @@ enum FoodHomeRoute: Hashable, Identifiable {
     var id: Self { self }
 }
 
-private enum FoodCaptureMethod: String, Identifiable {
-    case scan, photo, search
-    var id: String { rawValue }
+/// Wohin das neue Essen soll: Mahlzeit `nil` wählt nach Uhrzeit, Weg `nil` fragt im Blatt nach.
+private struct FoodAddRequest: Identifiable {
+    let meal: FoodMeal?
+    var method: FoodCaptureMethod?
+    var id: String { (meal?.rawValue ?? "any") + (method?.rawValue ?? "") }
 }
 
 private struct FoodHomeContent: View {
@@ -66,7 +68,7 @@ private struct FoodHomeContent: View {
     @AppStorage(FoodSettings.waterGoalKey) private var waterGoal = FoodSettings.defaultWaterMl
     @AppStorage(MealPlanSettings.mealsKey) private var mealsPerDay = MealPlanSettings.defaultMeals
     @State private var route: FoodHomeRoute?
-    @State private var capture: FoodCaptureMethod?
+    @State private var addRequest: FoodAddRequest?
     @State private var waterTaps = 0
     @State private var deleteError = false
     @State private var saveError = false
@@ -98,11 +100,15 @@ private struct FoodHomeContent: View {
         // Eigene Ziele aus „Ziele“ gehen vor; sonst die berechneten aus Gewicht und Kalorienziel.
         let goals = FoodMacroGoals(protein: proteinGoal > 0 ? proteinGoal : current.proteinGrams,
                                    carbs: carbsGoal > 0 ? carbsGoal : current.carbGrams, fat: macroGoals.fat)
-        let loggedItems = entries.map {
-            FoodTimelineItem(id: Self.entryID($0), kind: .logged, time: $0.date, title: $0.name, kcal: $0.energy)
+        let plannedEntries = planned.compactMap { $0.entry }.filter { !$0.logged }
+        let mealRows: [(meal: FoodMeal, row: FoodMealRow)] = entries.map {
+            (meal: $0.meal, row: FoodMealRow(id: Self.entryID($0), title: $0.name, kcal: $0.energy, isPlanned: false,
+                                             photoFile: $0.photoFile))
+        } + plannedEntries.map {
+            (meal: $0.meal, row: FoodMealRow(id: "plan-" + $0.id.uuidString, title: $0.product.name,
+                                             kcal: $0.kcal, isPlanned: true))
         }
-        let items = FoodTimeline.merge(loggedItems, FoodTimeline.planned(planned.compactMap { $0.entry }))
-        let prominent = FoodTimeline.isProminent(itemCount: items.count, mealsPerDay: mealsPerDay)
+        let sections = FoodMealDay.sections(rows: mealRows, mealsPerDay: mealsPerDay)
         let drunk = water.reduce(0) { $0 + $1.milliliters }
         let waterTarget = FoodSettings.waterRange.contains(waterGoal) ? waterGoal : FoodSettings.defaultWaterMl
         let activeFast = fasts.first { $0.end == nil }
@@ -112,6 +118,7 @@ private struct FoodHomeContent: View {
                 if hub.isSample { SampleDataBadge() }
                 Button { route = .goals } label: {
                     FoodDayHero(energy: FoodSum(entries.map(\.energy)),
+                                plannedKcal: FoodSum(plannedEntries.map(\.kcal)).known,
                                 protein: FoodSum(entries.map(\.protein)),
                                 carbs: FoodSum(entries.map(\.carbohydrates)),
                                 fat: FoodSum(entries.map(\.fat)),
@@ -129,22 +136,26 @@ private struct FoodHomeContent: View {
                          fast: activeFast.map { (start: $0.start, hours: $0.targetHours) },
                          canRemoveWater: !water.isEmpty,
                          addWater: addWater, removeWater: removeWater, open: { route = $0 })
-                .id(entrance)
-                .formaAppear(index: 1)
-                .foodRow(top: 0, bottom: Space.s5)
+                .foodRow(top: 0, bottom: Space.s3)
 
             FoodRepeatChips(day: day, log: repeatEntry)
                 .foodRow()
 
-            if items.isEmpty {
-                Text("Noch nichts erfasst")
-                    .font(.formaBody)
-                    .foregroundStyle(Theme.textTertiary)
-                    .frame(maxWidth: .infinity, minHeight: 96)
+            ForEach(sections) { section in
+                FoodMealHeader(section: section) { addRequest = FoodAddRequest(meal: section.meal) }
+                    .foodRow(top: Space.s5, bottom: Space.s1)
+                if section.rows.isEmpty {
+                    Button { addRequest = FoodAddRequest(meal: section.meal) } label: {
+                        Text("Noch nichts erfasst")
+                            .font(.formaBody)
+                            .foregroundStyle(Theme.textTertiary)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(FormaPressStyle(scale: 0.98))
+                    .accessibilityHint("Öffnet Essen hinzufügen")
                     .foodRow()
-            } else {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    timelineRow(item, index: index, count: items.count, prominent: prominent)
+                } else {
+                    ForEach(section.rows) { row in mealRow(row) }
                 }
             }
 
@@ -156,11 +167,13 @@ private struct FoodHomeContent: View {
         .listRowSpacing(0)
         .environment(\.defaultMinListRowHeight, 1)
         .formaScreen()
-        .animation(reduceMotion ? nil : FormaMotion.appear, value: items.map(\.id))
+        .animation(reduceMotion ? nil : FormaMotion.appear, value: mealRows.map { $0.row.id })
         .refreshable { await hub.syncAndNotify(background: false) }
         .sensoryFeedback(trigger: entries.count) { old, new in new > old ? .success : nil }
         .sensoryFeedback(.increase, trigger: waterTaps)
-        .safeAreaInset(edge: .bottom) { captureButton }
+        .safeAreaInset(edge: .bottom) {
+            FoodCaptureField { addRequest = FoodAddRequest(meal: nil, method: $0) }
+        }
         .navigationDestination(item: $route) { route in
             switch route {
             case .water: FoodWaterView()
@@ -171,11 +184,12 @@ private struct FoodHomeContent: View {
             case .goals: FoodGoalsView(target: target, proteinAuto: current.proteinGrams, carbsAuto: current.carbGrams)
             }
         }
-        .sheet(item: $capture) { method in
-            switch method {
-            case .scan: FoodScanSheet()
-            case .photo: FoodPhotoSheet()
-            case .search: FoodScanSheet(startInSearch: true)
+        .sheet(item: $addRequest) { request in
+            switch request.method {
+            case nil: FoodTrackSheet(meal: request.meal)
+            case .scan: FoodScanSheet(meal: request.meal)
+            case .photo: FoodPhotoSheet(meal: request.meal)
+            case .search: FoodScanSheet(startInSearch: true, meal: request.meal)
             }
         }
         .alert("Eintrag konnte nicht gelöscht werden", isPresented: $deleteError) {
@@ -190,17 +204,16 @@ private struct FoodHomeContent: View {
         }
     }
 
-    // MARK: Zeitleiste
+    // MARK: Zeilen
 
-    @ViewBuilder private func timelineRow(_ item: FoodTimelineItem, index: Int, count: Int, prominent: Bool) -> some View {
-        let row = FoodTimelineRow(item: item, isFirst: index == 0, isLast: index == count - 1, prominent: prominent)
-        if item.isPlanned {
-            let plan = planned.first { "plan-" + $0.uid.uuidString == item.id }
-            Button { if let plan { confirm(plan) } } label: { row }
+    @ViewBuilder private func mealRow(_ row: FoodMealRow) -> some View {
+        if row.isPlanned {
+            let plan = planned.first { "plan-" + $0.uid.uuidString == row.id }
+            Button { if let plan { confirm(plan) } } label: { FoodMealRowView(row: row) }
                 .buttonStyle(FormaPressStyle(scale: 0.98))
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Geplant: \(item.title)")
-                .accessibilityValue(spoken(item))
+                .accessibilityLabel("Geplant: \(row.title)")
+                .accessibilityValue(spoken(row))
                 .accessibilityHint("Trägt es als gegessen ein")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("food.planned")
@@ -210,13 +223,13 @@ private struct FoodHomeContent: View {
                     }
                 }
                 .transition(.opacity)
-                .foodRow()
+                .foodRow(top: Space.s1, bottom: Space.s1)
         } else {
-            let entry = entries.first { Self.entryID($0) == item.id }
-            row
+            let entry = entries.first { Self.entryID($0) == row.id }
+            FoodMealRowView(row: row)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(item.title)
-                .accessibilityValue(spoken(item))
+                .accessibilityLabel(row.title)
+                .accessibilityValue(spoken(row))
                 .accessibilityIdentifier("food.entry")
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     Button(role: .destructive) { if let entry { delete(entry) } } label: {
@@ -230,33 +243,12 @@ private struct FoodHomeContent: View {
                 }
                 .accessibilityAction(named: Text("Löschen")) { if let entry { delete(entry) } }
                 .transition(.move(edge: .top).combined(with: .opacity))
-                .foodRow()
+                .foodRow(top: Space.s1, bottom: Space.s1)
         }
     }
 
-    private func spoken(_ item: FoodTimelineItem) -> String {
-        let kcal = item.kcal.map { "\(FoodText.number($0)) Kilokalorien" } ?? "keine Kalorienangabe"
-        return "\(Format.clock(item.time)), \(kcal)"
-    }
-
-    // MARK: Erfassen
-
-    /// Der eine schwebende Knopf: Scannen, Foto oder Suchen als kleines Menü.
-    private var captureButton: some View {
-        Menu {
-            Button { capture = .scan } label: { Label("Scannen", systemImage: "barcode.viewfinder") }
-            Button { capture = .photo } label: { Label("Foto", systemImage: "camera.viewfinder") }
-            Button { capture = .search } label: { Label("Suchen", systemImage: "magnifyingglass") }
-        } label: {
-            Label("Erfassen", systemImage: "plus")
-                .labelStyle(.titleAndIcon)
-                .font(.system(.body, design: .rounded, weight: .semibold))
-                .padding(.horizontal, Space.s5)
-                .frame(minHeight: 56)
-        }
-        .buttonStyle(.glassProminent)
-        .padding(.bottom, Space.s2)
-        .accessibilityIdentifier("food.capture")
+    private func spoken(_ row: FoodMealRow) -> String {
+        row.kcal.map { "\(FoodText.number($0)) Kilokalorien" } ?? "keine Kalorienangabe"
     }
 
     // MARK: Aktionen
@@ -304,7 +296,9 @@ private struct FoodHomeContent: View {
 
     private func delete(_ entry: FoodEntry) {
         do {
+            let photo = entry.photoFile
             try FoodEntry.saveChange(in: context) { context.delete(entry) }
+            FoodPhotoStore.delete(photo)
         } catch {
             deleteError = true
         }

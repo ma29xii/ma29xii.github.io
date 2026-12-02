@@ -65,6 +65,7 @@ struct RootView: View {
     @AppStorage("forma.onboarded") private var onboarded = false
     @Query(sort: \WorkoutSession.start, order: .reverse) private var sessions: [WorkoutSession]
     @State private var showOnboarding = false
+    @Namespace private var coachTransition
     /// Was die Wurzel gerade präsentiert. Es folgt `app.liveWorkout` und `app.finishedSession`, solange die
     /// Trainingsseite aus dem Plus-Menü nicht offen ist (`trainingHomeOpen`); dann präsentiert sie selbst.
     @State private var shownWorkout: LiveWorkout?
@@ -76,6 +77,7 @@ struct RootView: View {
             Tab("Today", systemImage: "circle.circle", value: AppTab.today) {
                 TodayView().scrollEdgeEffectStyle(.soft, for: .all)
             }
+            .accessibilityIdentifier("tab.today")
             Tab("Food", systemImage: "fork.knife", value: AppTab.food) {
                 FoodHomeView().scrollEdgeEffectStyle(.soft, for: .all)
             }
@@ -83,20 +85,17 @@ struct RootView: View {
             Tab("Health", systemImage: "heart", value: AppTab.health) {
                 HealthView().scrollEdgeEffectStyle(.soft, for: .all)
             }
-            Tab("Coach", systemImage: "bubble.left.and.bubble.right", value: AppTab.coach) {
-                CoachView().scrollEdgeEffectStyle(.soft, for: .all)
-            }
-            // iOS übernimmt das Symbol aus der Tab-Konfiguration. View-Transformationen im Label werden verworfen.
-            Tab(app.showPlus ? "Plus-Menü schließen" : "Plus",
-                systemImage: app.showPlus ? "xmark" : "plus", value: AppTab.add, role: .search) {
-                Color.clear
-            }
-            .accessibilityIdentifier("tab.plus")
+            .accessibilityIdentifier("tab.health")
         }
         // Ruhige Leiste: bleibt stehen, Glas vom System, Auswahl hell statt farbig.
         .tabBarMinimizeBehavior(.onScrollDown)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.32, extraBounce: 0.06), value: app.showPlus)
-        .plusFlow()
+        // „Frag den Coach“: in der eingeklappten Leiste steht die Pille mittig, sonst über der Leiste.
+        .tabViewBottomAccessory { CoachAskPill(namespace: coachTransition, onOpen: { app.showCoach = true }, onAction: { app.requestedAction = $0 }) }
+        .quickActions()
+        .formaHaptic(.action, trigger: app.showCoach)
+        .fullScreenCover(isPresented: $app.showCoach) {
+            CoachView().navigationTransition(.zoom(sourceID: CoachAskPill.sourceID, in: coachTransition))
+        }
         .fullScreenCover(item: $shownWorkout) { workout in
             LiveWorkoutView(workout: workout)
         }

@@ -20,6 +20,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Health hört zu, wenn du per Sprache mit dem Coach sprichst.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Health wandelt deine Sprache in Text um, damit du dem Coach Fragen stellen kannst.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Health nutzt die Kamera, um Barcodes auf Lebensmittelverpackungen zu lesen und auf Wunsch Fotos aufzunehmen.</string>
 	<key>CFBundleURLTypes</key>

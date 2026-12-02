@@ -2,22 +2,12 @@ import SwiftUI
 
 // MARK: - Flächen und Zeilen
 
-/// Ruhige, matte Inhaltskarte (Radius `Radius.plate`) mit kaum sichtbarem Lichtsaum oben und weichem Schatten. Kein Glas: Inhalte bleiben lesbar.
+/// Ruhige, matte Inhaltskarte ohne Innenabstand (Zeilen rücken sich selbst ein). Leitet an `formaCard` weiter.
 struct Plate<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.plate, style: .continuous)
-        VStack(spacing: 0) { content }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(shape.fill(Theme.card))
-            .overlay(
-                shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.06), .clear],
-                                                  startPoint: .top, endPoint: .center), lineWidth: 0.5)
-                    .allowsHitTesting(false)
-            )
-            .clipShape(shape)
-            .shadow(color: .black.opacity(0.20), radius: 14, y: 5)
+        VStack(spacing: 0) { content }.formaCard(padded: false)
     }
 }
 
@@ -153,34 +143,6 @@ extension MetricRow where Trailing == EmptyView {
     }
 }
 
-/// Kleines Symbolfeld vor einer Zeile.
-struct Glyph: View {
-    let systemName: String
-    var body: some View {
-        Image(systemName: systemName)
-            .font(.system(size: 15, weight: .medium))
-            .frame(width: 36, height: 36)
-            .background(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(Theme.cardRaised))
-    }
-}
-
-/// Kurzer Hinweis-Chip aus Glas.
-struct InfoChip: View {
-    let text: String
-    var systemImage: String? = nil
-    var body: some View {
-        HStack(spacing: 5) {
-            if let systemImage { Image(systemName: systemImage).font(.system(size: 11, weight: .semibold)) }
-            Text(text)
-        }
-        .font(.system(.caption, weight: .semibold))
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .frame(minHeight: 30)
-        .glassEffect(.regular, in: .capsule)
-    }
-}
-
 /// Kennzeichnung für Beispieldaten.
 struct SampleDataBadge: View {
     var text = "Beispieldaten"
@@ -195,66 +157,7 @@ struct SampleDataBadge: View {
     }
 }
 
-/// Balken um eine Mittellinie: links = jünger (mint), rechts = älter (warm).
-struct DivergingBar: View {
-    let value: Double      // Jahre, negativ = jünger
-    var limit: Double = 6
-    var width: CGFloat = 96
-
-    var body: some View {
-        let half = width / 2
-        let fraction = CGFloat(Swift.min(1, abs(value) / limit))
-        ZStack {
-            Capsule().fill(Color.white.opacity(0.07)).frame(height: 6)
-            Rectangle().fill(Color.white.opacity(0.35)).frame(width: 1, height: 12)
-            Capsule()
-                .fill(value == 0 ? Theme.textTertiary : (value < 0 ? Theme.younger : Theme.older))
-                .frame(width: Swift.max(3, half * fraction), height: 6)
-                .offset(x: value < 0 ? -half * fraction / 2 : half * fraction / 2)
-        }
-        .frame(width: width, height: 12)
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: - Kleine Grafiken
-
-/// Bereichsbalken: Normalbereich als helles Band, aktueller Wert als Punkt.
-struct RangeBar: View {
-    let low: Double
-    let high: Double
-    let value: Double
-    let minimum: Double
-    let maximum: Double
-    var dotColor: Color = Theme.textPrimary
-    var width: CGFloat = 64
-
-    private func position(_ x: Double) -> CGFloat {
-        let p = (x - minimum) / max(0.0001, maximum - minimum)
-        return CGFloat(Swift.min(1, Swift.max(0, p)))
-    }
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            Capsule().fill(Color.white.opacity(0.08)).frame(height: 4)
-            if low == high {
-                Capsule().fill(Theme.textTertiary)
-                    .frame(width: 2, height: 10)
-                    .offset(x: width * position(low) - 1)
-            } else {
-                Capsule().fill(Color.white.opacity(0.24))
-                    .frame(width: width * (position(high) - position(low)), height: 4)
-                    .offset(x: width * position(low))
-            }
-            Circle().fill(dotColor)
-                .frame(width: 8, height: 8)
-                .overlay(Circle().stroke(Theme.background, lineWidth: 2))
-                .offset(x: width * position(value) - 4)
-        }
-        .frame(width: width, height: 10)
-        .accessibilityHidden(true)
-    }
-}
 
 /// Fortschrittsbalken ohne Beschriftung.
 struct ProgressLine: View {
@@ -270,137 +173,6 @@ struct ProgressLine: View {
             }
         }
         .frame(height: height)
-    }
-}
-
-/// Weiche Verlaufslinie mit rundem Endpunkt und optionalem Normalband.
-struct Sparkline: View {
-    let values: [Double]
-    var band: ClosedRange<Double>? = nil
-    var color: Color = Theme.textPrimary
-    var height: CGFloat = 34
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            let lo = Swift.min(values.min() ?? 0, band?.lowerBound ?? .infinity)
-            let hi = Swift.max(values.max() ?? 1, band?.upperBound ?? -.infinity)
-            let pad = Swift.max((hi - lo) * 0.15, 0.001)
-            let y: (Double) -> CGFloat = { v in h - CGFloat((v - lo + pad) / (hi - lo + 2 * pad)) * h }
-            let x: (Int) -> CGFloat = { i in values.count < 2 ? 0 : CGFloat(i) / CGFloat(values.count - 1) * w }
-            ZStack(alignment: .topLeading) {
-                if let band {
-                    Rectangle().fill(Color.white.opacity(0.05))
-                        .frame(width: w, height: Swift.max(1, y(band.lowerBound) - y(band.upperBound)))
-                        .offset(y: y(band.upperBound))
-                }
-                Path { p in
-                    guard values.count > 1 else { return }
-                    p.move(to: CGPoint(x: x(0), y: y(values[0])))
-                    for i in 1..<values.count {
-                        let x0 = x(i - 1), x1 = x(i), xm = (x0 + x1) / 2
-                        p.addCurve(to: CGPoint(x: x1, y: y(values[i])),
-                                   control1: CGPoint(x: xm, y: y(values[i - 1])),
-                                   control2: CGPoint(x: xm, y: y(values[i])))
-                    }
-                }
-                .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                if let last = values.last {
-                    Circle().fill(color).frame(width: 8, height: 8)
-                        .position(x: w, y: y(last))
-                }
-            }
-        }
-        .frame(height: height)
-        .padding(.trailing, 4)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Balken für 7 Tage: vergangene Tage grau mit Farbkappe, heute voll.
-struct DayBars: View {
-    let values: [Double]
-    let labels: [String]
-    var maximum: Double? = nil
-    let color: (Double) -> Color
-
-    var body: some View {
-        let m = maximum ?? (values.max() ?? 1)
-        HStack(alignment: .bottom, spacing: 6) {
-            ForEach(Array(values.enumerated()), id: \.offset) { index, value in
-                let isToday = index == values.count - 1
-                VStack(spacing: 6) {
-                    GeometryReader { geo in
-                        let barHeight = Swift.max(4, geo.size.height * CGFloat(value / Swift.max(m, 0.001)))
-                        VStack(spacing: 0) {
-                            Spacer(minLength: 0)
-                            ZStack(alignment: .top) {
-                                UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 4)
-                                    .fill(isToday ? color(value) : Theme.barGray)
-                                if !isToday {
-                                    UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 4)
-                                        .fill(color(value))
-                                        .frame(height: 3)
-                                }
-                            }
-                            .frame(height: barHeight)
-                        }
-                    }
-                    Text(index < labels.count ? labels[index] : "")
-                        .font(.formaMicro)
-                        .foregroundStyle(isToday ? Theme.textPrimary : Theme.textTertiary)
-                }
-            }
-        }
-        .frame(height: 96)
-        .padding(.horizontal, Space.s4)
-        .padding(.top, Space.s4)
-        // VoiceOver liest die Tage als Liste vor (Codex R-01-19).
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Letzte \(values.count) Tage")
-        .accessibilityValue(zip(labels, values).map { "\($0) \(Int($1.rounded()))" }.joined(separator: ", "))
-    }
-}
-
-/// Ja/Nein-Schalter mit einheitlichem Auswahlzustand.
-struct YesNoSwitch: View {
-    @Binding var value: Bool?
-    /// Frage für VoiceOver, damit „Ja/Nein“ eindeutig zugeordnet ist.
-    var question: String = ""
-    var body: some View {
-        HStack(spacing: 0) {
-            segment("Nein", selected: value == false) { value = false }
-            segment("Ja", selected: value == true) { value = true }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(question)
-        .accessibilityValue(value == nil ? "nicht beantwortet" : (value == true ? "Ja" : "Nein"))
-        .accessibilityHint("Wischen nach oben für Ja, nach unten für Nein")
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: value = true
-            case .decrement: value = false
-            @unknown default: break
-            }
-        }
-        .padding(2)
-        .frame(width: 132, height: 44)   // 44 pt Tippziel (Codex R-01-34)
-        .background(Capsule().fill(Color.white.opacity(0.06)))
-        .sensoryFeedback(.selection, trigger: value)
-    }
-
-    private func segment(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(.footnote, weight: .semibold))
-                .foregroundStyle(selected ? Theme.onSelection : Theme.textSecondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Capsule().fill(selected ? Theme.selection : Color.clear))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .animation(.snappy(duration: 0.22), value: selected)
     }
 }
 

@@ -47,15 +47,53 @@ struct SleepPlanner: Codable, Equatable, Sendable {
     private static let minutesPerDay = 24 * 60
     private static let reminderLeadTime: TimeInterval = 30 * 60
 
+    /// Woher der Schlafbedarf kommt. Reihenfolge: manuell vor gemessen vor geschätzt.
+    enum NeedTier: Equatable, Sendable {
+        case measured, estimated, manual
+
+        /// Kleiner Chip an der Karte; gemessene Werte tragen keine Kennzeichnung.
+        var badge: String? {
+            switch self {
+            case .measured: nil
+            case .estimated: "Basis"
+            case .manual: "Manuell"
+            }
+        }
+    }
+
+    struct Need: Equatable, Sendable {
+        let duration: TimeInterval
+        let tier: NeedTier
+    }
+
+    static let manualNeedRange = 5 * 60...12 * 60
+    static let manualNeedStep = 15
+
     private(set) var workdayWake: Int
     private(set) var freeDayWake: Int
     var workdays: Set<Weekday>
+    /// Eigener Schlafbedarf in Minuten; `nil` heißt automatisch.
+    private(set) var manualNeedMinutes: Int?
 
     init(workdayWake: Int = SleepPlanner.defaultWorkdayWake, freeDayWake: Int = 8 * 60,
-         workdays: Set<Weekday> = [.monday, .tuesday, .wednesday, .thursday, .friday]) {
+         workdays: Set<Weekday> = [.monday, .tuesday, .wednesday, .thursday, .friday],
+         manualNeedMinutes: Int? = nil) {
         self.workdayWake = Self.validWake(workdayWake) ? workdayWake : Self.defaultWorkdayWake
         self.freeDayWake = Self.validWake(freeDayWake) ? freeDayWake : 8 * 60
         self.workdays = workdays
+        self.manualNeedMinutes = manualNeedMinutes.flatMap { Self.manualNeedRange.contains($0) ? $0 : nil }
+    }
+
+    /// Rechnet immer: eigener Wert, sonst Messung, sonst Basisbedarf (Belastung und Schuld zählen 0).
+    func need(measured: TimeInterval?) -> Need {
+        if let manualNeedMinutes { return Need(duration: Double(manualNeedMinutes) * 60, tier: .manual) }
+        if let measured, Self.validSleepNeed(measured) { return Need(duration: measured, tier: .measured) }
+        return Need(duration: ScoreEngine.sleepNeed(strain: 0, debt: 0), tier: .estimated)
+    }
+
+    /// Außerhalb des erlaubten Bereichs oder `nil` setzt zurück auf automatisch.
+    mutating func setManualNeedMinutes(_ minutes: Int?) {
+        manualNeedMinutes = minutes.flatMap { Self.manualNeedRange.contains($0) ? $0 : nil }
     }
 
     func wakeMinutes(for day: Weekday) -> Int {
@@ -74,8 +112,9 @@ struct SleepPlanner: Codable, Equatable, Sendable {
     func encoded() -> Data? { try? JSONEncoder().encode(self) }
 
     static func restore(_ data: Data, fallback: Self) -> Self {
-        guard let plan = try? JSONDecoder().decode(Self.self, from: data),
+        guard var plan = try? JSONDecoder().decode(Self.self, from: data),
               validWake(plan.workdayWake), validWake(plan.freeDayWake) else { return fallback }
+        plan.setManualNeedMinutes(plan.manualNeedMinutes)
         return plan
     }
 

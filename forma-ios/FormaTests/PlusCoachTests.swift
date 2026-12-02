@@ -3,20 +3,17 @@ import UIKit
 @testable import Forma
 
 final class PlusCoachTests: XCTestCase {
-    // MARK: Plus-Menü
+    // MARK: Schnellaktionen
 
-    func testPlusActionsHaveUniqueIdentifiersAndTexts() {
-        let ids = PlusAction.allCases.map(\.accessibilityID)
+    func testQuickActionsHaveUniqueIdentifiersTextsAndNoPlusLeftovers() {
+        let ids = QuickAction.allCases.map(\.accessibilityID)
         XCTAssertEqual(Set(ids).count, ids.count)
-        XCTAssertEqual(PlusAction.tiles.map(\.accessibilityID),
-                       ["plus.track", "plus.water", "plus.weight", "plus.mood", "plus.caffeine",
-                        "plus.training", "plus.fasting", "plus.plan", "plus.breathe", "plus.sleepPlan", "plus.askCoach"])
-        XCTAssertEqual(PlusAction.tiles.map(\.title),
-                       ["Nährwerte tracken", "Wasser", "Gewicht", "Stimmung", "Koffein",
-                        "Fitness", "Fasten", "Essen planen", "Atmen", "Schlafplan", "Coach fragen"])
-        XCTAssertFalse(PlusAction.tiles.contains(.scan), "Scanner und Schnellstart sind nur intern")
-        XCTAssertFalse(PlusAction.tiles.contains(.quickTraining))
-        XCTAssertTrue(PlusAction.allCases.allSatisfy { !$0.systemImage.isEmpty })
+        XCTAssertTrue(ids.allSatisfy { $0.hasPrefix("quick.") })
+        let menu = QuickAction.foodGroup + QuickAction.bodyGroup
+        XCTAssertEqual(Set(menu).count, menu.count)
+        XCTAssertEqual(Set(menu), Set(QuickAction.allCases), "Jede Aktion steht im Kontextmenü der Coach-Pille")
+        XCTAssertEqual(Set(QuickAction.allCases.map(\.title)).count, QuickAction.allCases.count)
+        XCTAssertTrue(QuickAction.allCases.allSatisfy { !$0.systemImage.isEmpty })
     }
 
     func testNextRoutinePrefersNeverUsedThenOldest() {
@@ -29,31 +26,22 @@ final class PlusCoachTests: XCTestCase {
     }
 
     @MainActor
-    func testPlusTogglesOverCurrentTabAndClosesWhenSelectingFood() {
+    func testSelectingTabsHasNoPlusLeftover() {
         let app = AppState(isDemo: true)
-        app.selectTab(.add)
-        XCTAssertEqual(app.selectedTab, .today)
-        XCTAssertTrue(app.showPlus)
-
         app.selectTab(.food)
         XCTAssertEqual(app.selectedTab, .food)
-        XCTAssertFalse(app.showPlus)
-
-        app.selectTab(.add)
-        XCTAssertEqual(app.selectedTab, .food)
-        XCTAssertTrue(app.showPlus)
-        app.selectTab(.add)
-        XCTAssertFalse(app.showPlus)
+        app.selectTab(.health)
+        XCTAssertEqual(app.selectedTab, .health)
+        XCTAssertNil(app.requestedAction)
     }
 
     @MainActor
-    func testOpeningCoachClosesPlus() {
+    func testOpeningCoachShowsChatAndKeepsTab() {
         let app = AppState(isDemo: true)
-        app.selectTab(.add)
         app.openCoach(with: "Schlaf")
-        XCTAssertEqual(app.selectedTab, .coach)
+        XCTAssertTrue(app.showCoach)
+        XCTAssertEqual(app.selectedTab, .today)
         XCTAssertEqual(app.coachPrompt, "Schlaf")
-        XCTAssertFalse(app.showPlus)
     }
 
     // MARK: Hintergrund-Plan im Profil

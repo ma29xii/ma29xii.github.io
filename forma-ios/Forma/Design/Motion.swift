@@ -8,6 +8,26 @@ enum FormaMotion {
     static let appear = Animation.spring(response: 0.5, dampingFraction: 0.9)
     /// Kurzes Überblenden, wenn Bewegung reduziert ist.
     static let calm = Animation.easeOut(duration: 0.15)
+
+    // Tokens (Redesign 2.0): Werte als Konstanten, damit sie testbar sind.
+    /// Drücken: auf 97 % in 120 ms.
+    static let pressScale: CGFloat = 0.97
+    static let pressDuration = 0.12
+    static let press = Animation.easeOut(duration: pressDuration)
+    /// Bewegen und Zurückfedern: ruhige Feder ohne Überschwingen.
+    static let moveResponse = 0.4
+    static let moveDamping = 1.0
+    static let move = Animation.spring(response: moveResponse, dampingFraction: moveDamping)
+    /// Sheets und Dock: etwas lebendiger.
+    static let sheetResponse = 0.3
+    static let sheetDamping = 0.8
+    static let sheet = Animation.spring(response: sheetResponse, dampingFraction: sheetDamping)
+    /// Wechsel zwischen Zuständen und Seiten.
+    static let flowDuration = 0.45
+    static let flow = Animation.smooth(duration: flowDuration)
+
+    /// Bei „Bewegung reduzieren“ nur Überblenden (`calm`), sonst die gewünschte Bewegung.
+    static func resolved(_ animation: Animation, reduceMotion: Bool) -> Animation { reduceMotion ? calm : animation }
     /// Verzögerung je Position; ab der achten bleibt sie gleich, damit nichts spürbar wartet.
     static func stagger(_ index: Int, step: Double = 0.04) -> Double { Double(min(max(index, 0), 8)) * step }
 }
@@ -78,9 +98,9 @@ struct FormaCardPressStyle: ButtonStyle {
         var body: some View {
             let pressed = configuration.isPressed
             let motion: Animation = reduceMotion ? FormaMotion.calm
-                : pressed ? Animation.easeOut(duration: 0.12) : Animation.spring(response: 0.32, dampingFraction: 0.72)
+                : pressed ? FormaMotion.press : FormaMotion.move
             configuration.label
-                .scaleEffect(pressed && !reduceMotion ? 0.975 : 1)
+                .scaleEffect(pressed && !reduceMotion ? FormaMotion.pressScale : 1)
                 .opacity(pressed ? 0.88 : 1)
                 .animation(motion, value: pressed)
         }

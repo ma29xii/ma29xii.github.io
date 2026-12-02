@@ -50,17 +50,20 @@ struct AgeOrb: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var isVisible = false
+    @State private var motion = OrbMotion()
     let mood: OrbMood
 
     var body: some View {
         let paused = reduceMotion || scenePhase != .active || !isVisible
         let mood = mood
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: paused)) { tick in
-            let phase = reduceMotion ? 0 : Self.phase(at: tick.date)
+            let tilt = paused ? Tilt() : motion.offset(at: tick.date)
+            let breath = paused ? 0 : Self.breath(at: tick.date)
             Canvas { context, size in
-                Self.draw(in: context, size: size, mood: mood, phase: phase)
+                Self.draw(in: context, size: size, mood: mood, tilt: tilt, breath: breath)
             }
         }
+        .onChange(of: paused, initial: true) { motion.setActive(!paused) }
         .onScrollVisibilityChange(threshold: 0.15) { isVisible = $0 }
         .accessibilityHidden(true)
     }
@@ -74,21 +77,28 @@ struct AgeOrb: View {
             else { self = .edge }
         }
 
-        func motion(at phase: Double) -> (rotation: Double, scale: Double, opacity: Double) {
+        /// Anteil des Radius, um den die Schicht bei voller Neigung wandert (innen am weitesten).
+        var parallax: Double {
             switch self {
-            case .inner:
-                (2 * phase, 1 + 0.018 * sin(3 * phase), 0.89 + 0.11 * cos(4 * phase))
-            case .middle:
-                (-phase, 1 + 0.009 * sin(4 * phase), 0.92 + 0.08 * cos(3 * phase))
-            case .edge:
-                (phase, 1 + 0.005 * sin(2 * phase), 0.95 + 0.05 * cos(2 * phase))
+            case .inner: 0.05
+            case .middle: 0.03
+            case .edge: 0.012
+            }
+        }
+
+        /// Wie stark die Schicht atmet.
+        var breathing: Double {
+            switch self {
+            case .inner: 0.006
+            case .middle: 0.003
+            case .edge: 0.001
             }
         }
     }
 
-    private static func phase(at date: Date) -> Double {
-        let duration: TimeInterval = 112
-        return date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: duration) / duration * 2 * .pi
+    /// Ruhiges Atmen, -1...1, ein Zug alle neun Sekunden.
+    private static func breath(at date: Date) -> Double {
+        sin(date.timeIntervalSinceReferenceDate / 9 * 2 * .pi)
     }
 
     struct Particle: Sendable {
@@ -133,7 +143,7 @@ struct AgeOrb: View {
         return paths
     }()
 
-    private static func draw(in context: GraphicsContext, size: CGSize, mood: OrbMood, phase: Double) {
+    private static func draw(in context: GraphicsContext, size: CGSize, mood: OrbMood, tilt: Tilt, breath: Double) {
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         let outer = min(size.width, size.height) / 2 - 3
         guard outer > 0 else { return }
@@ -152,17 +162,46 @@ struct AgeOrb: View {
             mood.mid.opacity(0.88), mood.rim
         ]
         for depth in Depth.allCases {
-            let motion = depth.motion(at: phase)
-            let scale = outer / referenceRadius * CGFloat(motion.scale)
+            let scale = outer / referenceRadius * (1 + depth.breathing * breath)
+            let shift = outer * depth.parallax
             var layer = context
-            layer.translateBy(x: center.x, y: center.y)
-            layer.rotate(by: .radians(motion.rotation))
-            layer.scaleBy(x: scale, y: scale)
-            layer.opacity *= motion.opacity
+            layer.translateBy(x: center.x + shift * tilt.x, y: center.y + shift * tilt.y)
+            // Leichte Verformung: der Kreis streckt sich minimal in Neigungsrichtung.
+            layer.scaleBy(x: scale * (1 + 0.012 * abs(tilt.x)), y: scale * (1 + 0.012 * abs(tilt.y)))
             let paths = particlePaths[depth.rawValue]
             for index in paths.indices where !paths[index].isEmpty {
                 layer.fill(paths[index], with: .color(colors[index]))
             }
         }
+
+        // Lichtreflex wandert gegen die Neigung über die Scheibe.
+        var glow = context
+        glow.clip(to: disk)
+        glow.blendMode = .plusLighter
+        let spot = CGPoint(x: center.x - tilt.x * outer * 0.3, y: center.y - tilt.y * outer * 0.3 - outer * 0.2)
+        glow.fill(disk, with: .radialGradient(
+            Gradient(colors: [mood.rim.opacity(0.16), mood.rim.opacity(0)]),
+            center: spot, startRadius: 0, endRadius: outer * 0.7))
+    }
+}
+
+/// Kleine Kugel und Zahl in der Navigationsleiste, wenn der große Kreis weggescrollt ist.
+struct HealthAgeMini: View {
+    let result: BodyAge.Result
+
+    var body: some View {
+        let mood = OrbMood(difference: result.difference)
+        HStack(spacing: Space.s2) {
+            Circle()
+                .fill(RadialGradient(colors: [mood.rim, mood.mid, mood.deep], center: .topLeading,
+                                     startRadius: 0, endRadius: 22))
+                .frame(width: 20, height: 20)
+            Text(BodyAgeText.age(result))
+                .font(.formaCaptionStrong.monospacedDigit())
+                .foregroundStyle(Theme.textPrimary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Health Age")
+        .accessibilityValue(BodyAgeText.spokenAge(result))
     }
 }

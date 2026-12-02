@@ -279,10 +279,14 @@ struct FoodPhotoSheet: View {
             }
         }
         guard entries.count == chosen.count else { return }
+        // Das Foto hängt am ersten Eintrag; so bleibt beim Löschen keine Datei zurück, die ein anderer Eintrag braucht.
+        let file = photo.flatMap { FoodPhotoStore.save($0) }
+        entries.first?.photoFile = file
         do {
             try FoodEntry.saveChange(in: context) { entries.forEach { context.insert($0) } }
             dismiss()
         } catch {
+            FoodPhotoStore.delete(file)
             saveError = true
         }
     }

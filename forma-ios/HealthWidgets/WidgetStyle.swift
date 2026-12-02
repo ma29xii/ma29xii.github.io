@@ -29,12 +29,10 @@ struct WidgetStyle {
         }
     }
 
-    /// Recovery bleibt eine Ampel.
+    /// Recovery-Ampel in der Wahl aus dem Profil.
     func recovery(_ value: Int?) -> Color {
         guard usesAppColors, let value else { return ink }
-        if value >= 67 { return Color(sharedHex: 0x16EC06) }
-        if value >= 34 { return Color(sharedHex: 0xFFDE00) }
-        return Color(sharedHex: 0xFF0026)
+        return palette.recoveryColor(value: value)
     }
 }
 

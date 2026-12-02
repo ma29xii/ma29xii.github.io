@@ -170,20 +170,25 @@ enum CoachProviders {
         return (anthropic, openAI)
     }
 
-    /// Bilder gehören zur letzten Nachricht und brauchen eine eigene Einwilligung.
+    /// Schlüssel und Einwilligung prüfen und die Sendeprüfung für genau diese Schlüssel bilden.
     @MainActor
-    static func reply(context: String, history: [ChatMessage], images: [Data] = [], personal: String = "") async throws -> String {
+    static func outgoingAccess(withPhotos: Bool) throws -> (keys: (anthropic: String?, openAI: String?), maySend: @Sendable () -> Bool) {
         let keys = try externalCredentials()
         let signature = signature(for: keys)
         if let credentialSignature, credentialSignature != signature { invalidateConversation() }
         credentialSignature = signature
-        let needsPhotoConsent = !images.isEmpty
+        return (keys, {
+            allowsCoachReply(withPhotos: withPhotos) && signature == Self.signature(for: storedCredentials())
+        })
+    }
+
+    /// Bilder gehören zur letzten Nachricht und brauchen eine eigene Einwilligung.
+    @MainActor
+    static func reply(context: String, history: [ChatMessage], images: [Data] = [], personal: String = "") async throws -> String {
+        let access = try outgoingAccess(withPhotos: !images.isEmpty)
         return try await replyInCurrentConversation(
-            context: context, history: history, images: images, personal: personal, anthropicKey: keys.anthropic,
-            openAIKey: keys.openAI, maySend: {
-                allowsCoachReply(withPhotos: needsPhotoConsent)
-                    && signature == Self.signature(for: storedCredentials())
-            }
+            context: context, history: history, images: images, personal: personal, anthropicKey: access.keys.anthropic,
+            openAIKey: access.keys.openAI, maySend: access.maySend
         )
     }
 
@@ -246,6 +251,16 @@ enum CoachProviders {
     ) async throws -> String {
         let photoAccess = images.isEmpty ? nil : PhotoAccess(.chat)
         try checkConsent(maySend)
+        let prompt = try makePrompt(context: context, history: history, images: images, personal: personal)
+        let short = prompt.model == .haiku
+        return try await requestReply(
+            prompt, anthropicKey: anthropicKey, openAIKey: openAIKey, photoAccess: photoAccess,
+            maySend: maySend, send: send
+        ) { try checkedAnswer($0, short: short) }
+    }
+
+    /// Baut die Anfrage aus Verlauf, Tageswerten und persönlichem Kontext. Die aktuelle Frage muss selbst extern sein.
+    static func makePrompt(context: String, history: [ChatMessage], images: [Data], personal: String) throws -> Prompt {
         guard images.count <= maxImagesPerMessage else { throw ReplyError.tooManyImages }
         // Die aktuelle Frage muss selbst extern sein. Sonst könnte die letzte ältere Frage erneut rausgehen.
         guard let question = history.last, question.role == .user, !question.localOnly else {
@@ -278,14 +293,10 @@ enum CoachProviders {
         Daten von heute:
         \(dailyContext.isEmpty ? "Keine Tageswerte für diese Frage." : limited(dailyContext, characters: 4000, bytes: 16000))\(personalSection)
         """
-        let prompt = Prompt(
+        return Prompt(
             system: system, messages: Array(messages.drop(while: { $0["role"] != "user" })),
             images: try images.map(prepareImage), model: model
         )
-        return try await requestReply(
-            prompt, anthropicKey: anthropicKey, openAIKey: openAIKey, photoAccess: photoAccess,
-            maySend: maySend, send: send
-        ) { try checkedAnswer($0, short: short) }
     }
 
     static func structuredImageReply<Result: Sendable>(
@@ -324,7 +335,7 @@ enum CoachProviders {
         }
     }
 
-    private struct Prompt {
+    struct Prompt {
         let system: String
         let messages: [[String: String]]
         let images: [Data]
@@ -420,12 +431,12 @@ enum CoachProviders {
         }
     }
 
-    private static func checkConsent(_ maySend: () -> Bool) throws {
+    static func checkConsent(_ maySend: () -> Bool) throws {
         try Task.checkCancellation()
         guard maySend() else { throw CancellationError() }
     }
 
-    private static func anthropicRequest(key: String, prompt: Prompt, timeout: TimeInterval) throws -> URLRequest {
+    static func anthropicRequest(key: String, prompt: Prompt, timeout: TimeInterval, stream: Bool = false) throws -> URLRequest {
         // https://platform.claude.com/docs/en/build-with-claude/vision
         let images: [[String: Any]] = prompt.images.map { image in
             ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": image.base64EncodedString()]]
@@ -439,14 +450,15 @@ enum CoachProviders {
             ]
             outputConfig["format"] = format
         }
-        var request = try post(
-            to: URL(string: "https://api.anthropic.com/v1/messages")!, timeout: timeout,
-            body: ["model": prompt.model.rawValue, "system": prompt.system,
-                   "messages": prompt.messagesWithImages(images, textType: "text"),
-                   "max_tokens": prompt.maxTokens,
-                   "thinking": ["type": short ? "disabled" : "between_tools"],
-                   "output_config": outputConfig]
-        )
+        var body: [String: Any] = [
+            "model": prompt.model.rawValue, "system": prompt.system,
+            "messages": prompt.messagesWithImages(images, textType: "text"),
+            "max_tokens": prompt.maxTokens,
+            "thinking": ["type": short ? "disabled" : "between_tools"],
+            "output_config": outputConfig
+        ]
+        if stream { body["stream"] = true }
+        var request = try post(to: URL(string: "https://api.anthropic.com/v1/messages")!, timeout: timeout, body: body)
         request.setValue(key, forHTTPHeaderField: "x-api-key")
         request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
         return request

@@ -258,6 +258,17 @@ struct TrainingHomeView: View {
         }
     }
 
+    /// Hauptmuskeln der Routine in Reihenfolge der Übungen, ohne Doppelte.
+    private func routineMuscles(_ routine: Routine) -> [Muscle] {
+        var seen: [Muscle] = []
+        for item in routine.sortedItems {
+            for muscle in ExerciseCatalog.muscles(for: item.exerciseName, group: item.muscle).primary where !seen.contains(muscle) {
+                seen.append(muscle)
+            }
+        }
+        return seen
+    }
+
     private func strainTarget(at date: Date) -> TrainingStrainTarget? {
         guard !hub.isSample else { return nil }
         let today = date.startOfDay
@@ -277,8 +288,23 @@ struct TrainingHomeView: View {
                         .padding(.bottom, Space.s1)
                 }
                 Text(routine.name).font(.formaHeadline)
-                Text("\(routine.items.count) Übungen · \(routine.totalSets) Sätze · \(routine.muscleSummary)")
+                let muscles = routineMuscles(routine)
+                let minutes = TrainingHero.estimatedMinutes(routine.items.map { ($0.sets, $0.restSeconds) })
+                Text("\(routine.items.count) Übungen · \(routine.totalSets) Sätze\(minutes > 0 ? " · ca. \(minutes) min" : "") · \(routine.muscleSummary)")
                     .font(.formaBody).foregroundStyle(Theme.textSecondary)
+                if !muscles.isEmpty {
+                    MuscleMapView(intensity: Dictionary(uniqueKeysWithValues: muscles.map { ($0, 1.0) }), showsBoth: true)
+                        .frame(height: 150)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .padding(.vertical, Space.s2)
+                    let load = recoveryLoad
+                    if let hint = TrainingHero.recoveryHint(muscles.map { ($0.name, MuscleRecovery.state(load[$0] ?? 0)) }) {
+                        Label(hint, systemImage: "heart.text.square")
+                            .font(.formaCaption).foregroundStyle(Theme.textSecondary)
+                            .accessibilityIdentifier("training.recoveryHint")
+                    }
+                }
                 if let adjustment {
                     Label("Coach-Anpassung für heute: \(adjustment.title)", systemImage: "sparkles")
                         .font(.formaCaption).foregroundStyle(Theme.textSecondary).padding(.top, 6)

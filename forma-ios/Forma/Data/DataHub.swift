@@ -467,11 +467,13 @@ final class DataHub {
         let saved = WidgetBridge.publish(snapshot, invalidateTimeline: invalidateTimeline)
         WidgetBridge.publishWeek(!isSample && accountID != nil ? dashboardHistory(recent: days) : [], updatedAt: now(), calendar: calendar(), invalidateTimeline: invalidateTimeline)
         let current = now()
+        let sleepPlan = SleepPlanner.load(in: defaults)
+        let need = sleepNeed(for: sleepPlan).duration
         WidgetBridge.publishDay(isSample || accountID == nil ? nil : WidgetBridge.daySnapshot(
             days: days, person: person,
             formaSessions: formaWorkouts.map { (start: $0.start, minutes: $0.duration / 60) },
-            sleepNeed: measuredSleepNeed, bedtime: SleepPlanner.load(in: defaults)
-                .nextWindow(after: current, sleepNeed: measuredSleepNeed, calendar: calendar())?.bed,
+            sleepNeed: need, bedtime: sleepPlan
+                .nextWindow(after: current, sleepNeed: need, calendar: calendar())?.bed,
             updatedAt: current, calendar: calendar()))
         widgetDeletionPending = !saved && (snapshot == nil || widgetDeletionPending)
         // F5-12: Nur das Löschen ist für dich wichtig; ein verpasstes Update wird beim nächsten Abruf nachgeholt.
@@ -569,6 +571,10 @@ final class DataHub {
 
     var measuredSleepNeed: TimeInterval? {
         CoachEngine.measuredSleepNeed(scores, strainAvailable: availability.strain, history: history)
+    }
+    /// Bedarf samt Stufe für Plan und Erinnerung; rechnet auch ohne Messdaten.
+    func sleepNeed(for plan: SleepPlanner) -> SleepPlanner.Need {
+        plan.need(measured: measuredSleepNeed)
     }
     var ringScores: DayScores { scores }
 

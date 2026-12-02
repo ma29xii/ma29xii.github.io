@@ -87,10 +87,22 @@ enum TodayTile: String, TileKind {
         }
     }
     var summary: String { title }
-    /// Die neuen schlauen Kacheln sind bis auf „Bereit für“ und „Körpersignale“ zunächst ausgeblendet.
-    static var defaultHidden: Set<Self> { [.sleepDebt, .calmTime, .streak] }
+    /// Standard sind sieben Kacheln (Health Monitor, Stress, Energie, Essen, Schritte, Schlafplan, Wasser) plus Coach-Zeile
+    /// und Wochenrückblick, der sich selbst ausblendet. Der Rest steht über „Anpassen“ bereit.
+    static var defaultHidden: Set<Self> { [.readiness, .bodySignals, .morningBriefing, .sleepDebt, .calmTime, .streak] }
     static var requiredVisible: Set<Self> { [.metrics] }
     static func storedKinds(for id: String) -> [Self] { Self(rawValue: id).map { [$0] } ?? [] }
+
+    /// Speicherschlüssel der Anordnung. v3 gilt seit den sieben Standardkacheln.
+    static let storageKey = "forma.tiles.today.v3"
+    static let legacyStorageKey = "forma.tiles.today.v2"
+
+    /// Übernimmt eine selbst angepasste v2-Anordnung einmalig nach v3. Wer nie angepasst hat, bekommt den neuen Standard.
+    static func migrateStorage(in defaults: UserDefaults = .standard) {
+        guard defaults.object(forKey: storageKey) == nil,
+              let legacy = defaults.string(forKey: legacyStorageKey), !legacy.isEmpty else { return }
+        defaults.set(legacy, forKey: storageKey)
+    }
 }
 
 struct TodayWaterCard: View {

@@ -23,31 +23,9 @@ struct DashboardCard<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.plate, style: .continuous)
         let calm = reduceMotion
         VStack(spacing: 0) { content }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                ZStack {
-                    Theme.card
-                    let hue = tint ?? Theme.accent
-                    if hue != .clear {
-                        // Feiner Farbhauch (F7-04): läuft aus, statt eine Kante zu zeichnen.
-                        LinearGradient(colors: [hue.opacity(0.07), hue.opacity(0)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing)
-                    }
-                }
-                .clipShape(shape)
-            }
-            // Statt Rahmen: nur ein Lichtsaum oben, der nach unten verschwindet.
-            .overlay {
-                shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.06), .clear],
-                                                  startPoint: .top, endPoint: .center), lineWidth: 0.5)
-                    .allowsHitTesting(false)
-            }
-            .clipShape(shape)
-            // Tiefe statt Kanten.
-            .shadow(color: .black.opacity(0.20), radius: 14, y: 5)
+            .formaCard(padded: false, tint: tint ?? Theme.accent)
             .scrollTransition(.interactive, axis: .vertical) { card, phase in
                 card.opacity(calm || phase != .bottomTrailing ? 1 : 0.90)
             }
@@ -72,49 +50,6 @@ struct DashboardEmpty: View {
             .foregroundStyle(Theme.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Space.s4)
-    }
-}
-
-/// Datums- bzw. Zeitraum-Navigation „‹ HEUTE ›“ in einer Glas-Kapsel (Bedienung, kein Inhalt).
-struct DateStepper: View {
-    let title: String
-    let canPrevious: Bool
-    let canNext: Bool
-    var unit = "Tag"
-    var identifier = "dashboard"
-    let previous: () -> Void
-    let next: () -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            arrow("left", title: "Vorheriger " + unit, enabled: canPrevious, action: previous)
-            Text(title)
-                .font(.formaCaptionStrong)
-                .tracking(Tracking.micro)
-                .textCase(.uppercase)
-                .multilineTextAlignment(.center)
-                .contentTransition(.opacity)
-                .padding(.horizontal, Space.s1)
-                .accessibilityAddTraits(.updatesFrequently)
-                .accessibilityIdentifier(identifier + ".date")
-            arrow("right", title: "Nächster " + unit, enabled: canNext, action: next)
-        }
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .sensoryFeedback(.selection, trigger: title)
-    }
-
-    private func arrow(_ direction: String, title: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: "chevron." + direction)
-                .font(.system(.footnote, weight: .semibold))
-                .foregroundStyle(enabled ? Theme.textPrimary : Theme.textQuaternary)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityLabel(title)
-        .accessibilityIdentifier(identifier + "." + direction)
     }
 }
 
@@ -174,11 +109,6 @@ struct ComparisonRow: View {
     }
 }
 
-/// Die ▲▼-Legende „Heute vs. dein 30-Tage-Schnitt“ entfällt überall (Feedback A2). Aufrufer bleiben gültig.
-struct ComparisonFooter: View {
-    var body: some View { EmptyView() }
-}
-
 /// Anzeige eines Tageswerts in der eigenen Form-Sprache: Recovery als offener Bogen, Strain und Sleep als Kapseln.
 /// Zählt beim Erscheinen vom letzten Wert hoch; bei Reduce Motion springt sie sofort.
 struct DashboardRing: View {
@@ -194,10 +124,11 @@ struct DashboardRing: View {
     var delay: Double = 0
 
     nonisolated static func tint(kind: RingKind, value: Int?) -> Color {
+        let roles = ColorRoles.current
         switch kind {
-        case .sleep: Theme.sleep
-        case .recovery: value.map(Theme.recovery) ?? Theme.textSecondary
-        case .strain: Color(hex: 0x66BEF0)
+        case .sleep: return roles.sleep
+        case .recovery: return value.map { roles.recovery(value: $0) } ?? Theme.textSecondary
+        case .strain: return roles.strain
         }
     }
 

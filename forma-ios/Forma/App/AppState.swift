@@ -4,7 +4,7 @@ import SwiftUI
 import UserNotifications
 
 enum AppTab: Hashable {
-    case today, food, health, coach, add
+    case today, food, health
 }
 
 /// Globale Bedienzustände (Tab, Coach-Kontext, laufendes Training).
@@ -45,8 +45,10 @@ final class AppState {
     /// Die Trainings-Zusammenfassung ist offen oder unterwegs. Andere Fenster (z. B. wartender Scan) warten so lange.
     var isWorkoutSummaryActive: Bool { workoutSummaryIncoming || finishedSession != nil }
     var showProfile = false
-    /// Plus-Menü (Kacheln: Nährwerte tracken, Essen planen, Training, Wasser, Fasten, Gewicht).
-    var showPlus = false
+    /// Der Coach-Chat ist als Vollbild offen. Er ist kein Reiter, sondern öffnet über die Eingabe-Pille der Tab-Leiste.
+    var showCoach = false
+    /// Eine Schnellaktion, die die Wurzel als Nächstes öffnen soll (Kontextmenü der Coach-Pille, „Jetzt“-Streifen).
+    var requestedAction: QuickAction?
     /// Die Trainingsseite ist als Blatt aus dem Plus-Menü offen. Dann zeigt sie Live-Training und Zusammenfassung
     /// selbst, und die Wurzel präsentiert beides nicht.
     var trainingHomeOpen = false
@@ -64,18 +66,13 @@ final class AppState {
     var workoutAdjustment: TrainingAdjustment? { isDemo ? nil : TrainingAdjustment.today }
 
     func selectTab(_ tab: AppTab) {
-        if tab == .add {
-            showPlus.toggle()
-        } else {
-            showPlus = false
-            selectedTab = tab
-        }
+        selectedTab = tab
     }
 
     func openCoach(with prompt: String, topic: String = "erholung") {
         coachTopic = topic
         coachPrompt = prompt
-        selectTab(.coach)
+        showCoach = true
     }
 }
 
