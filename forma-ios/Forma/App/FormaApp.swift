@@ -90,7 +90,7 @@ struct RootView: View {
         // Ruhige Leiste: bleibt stehen, Glas vom System, Auswahl hell statt farbig.
         .tabBarMinimizeBehavior(.onScrollDown)
         // „Frag den Coach“: in der eingeklappten Leiste steht die Pille mittig, sonst über der Leiste.
-        .tabViewBottomAccessory(isEnabled: app.coachPillVisible) { CoachAskPill(namespace: coachTransition, onOpen: { app.showCoach = true }, onAction: { app.requestedAction = $0 }) }
+        .coachPillAccessory(visible: app.coachPillVisible) { CoachAskPill(namespace: coachTransition, onOpen: { app.showCoach = true }, onAction: { app.requestedAction = $0 }) }
         .quickActions()
         .onChange(of: app.selectedTab) { app.coachPillVisible = true }
         .formaHaptic(.action, trigger: app.showCoach)

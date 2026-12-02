@@ -1,5 +1,25 @@
 import SwiftUI
 
+private struct CoachPillAccessory<Pill: View>: ViewModifier {
+    let visible: Bool
+    @ViewBuilder let pill: () -> Pill
+
+    func body(content: Content) -> some View {
+        // `isEnabled:` gibt es erst ab iOS 26.1. Darunter bleibt die Pille immer da.
+        if #available(iOS 26.1, *) {
+            content.tabViewBottomAccessory(isEnabled: visible, content: pill)
+        } else {
+            content.tabViewBottomAccessory(content: pill)
+        }
+    }
+}
+
+extension View {
+    func coachPillAccessory<Pill: View>(visible: Bool, @ViewBuilder _ pill: @escaping () -> Pill) -> some View {
+        modifier(CoachPillAccessory(visible: visible, pill: pill))
+    }
+}
+
 /// Die Eingabe-Pille „Frag den Coach“ in der Tab-Leiste. Tippen öffnet den Chat im Vollbild, mit Zoom aus der Pille.
 /// Langes Drücken zeigt die Schnellaktionen, die früher im Plus-Menü standen.
 struct CoachAskPill: View {
