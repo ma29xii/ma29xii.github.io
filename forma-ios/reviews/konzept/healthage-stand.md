@@ -1,0 +1,25 @@
+# Health-Age-Stand (angehalten bei 77 % im 5h-Fenster)
+
+## Fertig (uncommittet, nicht gebaut)
+- `Features/Health/OrbMotion.swift` (neu): `Tilt`, `TiltSource`, `DeviceTiltSource`, `TiltSmoother`, `OrbMotion`.
+- `Features/Health/HealthAgeOrb.swift`: Rotation raus, Parallax, Verformung, Lichtreflex, Atmung (9 s). Statisch bei "Bewegung reduzieren".
+- `FormaTests/Runde11HealthTests.swift`: `OrbMotionTests` (4 Tests).
+- Offen: Swift-6-Build per CI prüfen; Gefühl am iPhone.
+
+## Offen: Aufgabe 6A (Plan 03, Welle 6)
+Dateien: `HealthView`, `HealthMonitor` (418 Z.), `HealthAgeLogic`, `BodyAgeView` (759 Z., teilen), `HealthAgeOrb`, `Data/BodyAge.swift`.
+Fertig wenn: Faktoren nach Wirkung sortiert, Tageskonto in Jahren (Jahre-Konto), sechs Kapseln in einer Reihe mit Normalbereich als Balkenhintergrund (Farbe nur bei Abweichung), Kopf-Kollaps (Orb schrumpft beim Scrollen in die Navigationsleiste). Tests: Konto-Rechnung, Sortierung.
+Spezifikation: `02-redesign.md` Zeilen ca. 195, 278-290, 471, 537.
+Nicht dabei: Brustatmung ist Welle 8B (`BreathingSession`, `BreathRateEstimator`), nicht 6A.
+Hinweis: 3B will `OrbMotion` später zu gemeinsamer Neige-Quelle (ein `CMMotionManager`) herausziehen.
+
+## Update: 6A umgesetzt (uncommittet, nicht gebaut)
+- `YearsAccount.swift` (neu): Jahre-Konto (heute gegen gestern, nach Faktoren), `HealthAgeTrend.account`, `YearsAccountLine`; Aufruf in `HealthView` über `bodyAgeAccount` (BodyAgeView).
+- Kopf-Kollaps: `HealthView` (scrollTransition am Orb, Mini-Kugel `HealthAgeMini` in der Leiste ab 170 pt).
+- Kapseln: Standard "Balken" (sechs Kapseln) in `HealthMonitor`; Faktoren-Sortierung nach Wirkung bestand schon.
+- Test: `FormaTests/YearsAccountTests.swift`.
+
+## Update: Brustatmung (8B) im Quellcode, uncommittet, nicht gebaut
+- `Data/BreathRateEstimator.swift` (Rechenkern, `ChestSource`, `DeviceChestSource`), `Features/Today/BreathMeasureView.swift` (neu), `BreathingSession.swift` (Schalter "Atemfrequenz messen", vorher/nachher je 30 s, Zeile in der Zusammenfassung). Test: `BreathRateTests`.
+- Nur am iPhone prüfbar: ob die Messung auf der Brust brauchbar ist (Schwellen `minimumAmplitude` 0,0005 g, Filterfenster).
+- "Biomarker-Ansicht": im Plan 03 nicht als eigene Aufgabe aufgeführt; Biomarker/Trends bestehen (`BiomarkerComparison`, `MetricDetailView`). Nicht angefasst.

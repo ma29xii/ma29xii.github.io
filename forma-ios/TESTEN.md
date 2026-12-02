@@ -15,7 +15,7 @@ Wenn etwas hakt, notiere Testnummer und was du siehst, z. B. **T-05 – Anmeldun
 ## Start und Google Health
 
 - **T-01** 📱 Öffne Health frisch installiert → Du wählst zwischen Google Health und Beispieldaten.
-- **T-02** Tippe auf „Erst mit Beispieldaten ansehen“ → Today öffnet sich mit dem Hinweis „Beispieldaten“. Food, Health und Coach sind erreichbar.
+- **T-02** Tippe auf „Erst mit Beispieldaten ansehen“ → Today öffnet sich mit dem Hinweis „Beispieldaten“. Food und Health sind erreichbar, der Coach öffnet über die Pille „Frag den Coach“.
 - **T-03** 📱 Installiere eine neue IPA über die alte → Routinen, Trainings, Essen und Einstellungen sind noch da.
 - **T-04** 📱 Profil → „Mit Google Health verbinden“, Anmeldung abbrechen → Du bist zurück in Health, Google bleibt getrennt, ein neuer Versuch geht.
 - **T-05** 📱 Google-Konto mit Messwerten verbinden → „Rufe Messwerte ab …“ zeigt den sofortigen ersten Abruf. Schritte, Schlaf und Puls erscheinen für die passenden Tage. Wenn Google für heute keine Werte liefert, steht das im Profil.
@@ -42,7 +42,7 @@ Wenn etwas hakt, notiere Testnummer und was du siehst, z. B. **T-05 – Anmeldun
 
 - **T-21** Auf **+** rechts unten tippen → Ein Kachelfeld springt aus der Ecke des Plus-Knopfs auf: Nährwerte tracken, Essen planen, Fitness, Wasser, Fasten, Gewicht. Der Plus-Knopf wird zum X.
 - **T-22** Menü schließen auf drei Wegen: X tippen, daneben auf den Bildschirm tippen, (VoiceOver) Zwei-Finger-Wischen → Das Menü geht zu, du bleibst im gleichen Tab.
-- **T-23** Plus aus Today, Food, Health und Coach öffnen → Das Menü erscheint jedes Mal am Plus-Knopf, nicht über einem anderen Tab.
+- **T-23** Die Coach-Pille in Today, Food und Health gedrückt halten → Das Menü mit den Schnellaktionen erscheint jedes Mal an der Pille.
 - **T-24** Plus → eine Kachel wählen → Das Ziel öffnet sich sofort als Blatt; nach Schließen bist du im vorherigen Tab.
 
 ## Food
@@ -92,7 +92,7 @@ Wenn etwas hakt, notiere Testnummer und was du siehst, z. B. **T-05 – Anmeldun
 
 - **T-59** Sleep-Detail mit Beispieldaten → Karte „Schlafplan“ → Weckzeit für Arbeitstage und freie Tage ändern → Bettzeitfenster verschiebt sich sofort mit.
 - **T-60** Profil → Mitteilungen: „Coach am Morgen“, „Bettzeit-Erinnerung“ und „Werte in der Mitteilung“ lassen sich schalten; der Schlafplan steht nicht mehr im Profil, nur im Sleep-Detail und auf Today. Profil → Allgemein → Wochenstart „Sonntag“ → Trainingskalender beginnt mit Sonntag.
-- **T-61** Coach öffnen, eine Nachricht mit Absatz schreiben, daneben in den Chat tippen → Die Tastatur schließt sich und der Entwurf bleibt erhalten. Über den Senden-Knopf abschicken → Antwort auf Deutsch.
+- **T-61** Coach über die Pille öffnen, eine Nachricht mit Absatz schreiben, daneben in den Chat tippen → Die Tastatur schließt sich und der Entwurf bleibt erhalten. Über den Senden-Knopf abschicken → Antwort auf Deutsch.
 - **T-62** Coach mit Beispieldaten fragen „Wie viele Schritte sollte ich heute gehen?“ → Er nennt das heutige Schrittziel.
 - **T-63** Ohne Internet und ohne Online-Freigabe fragen → Antwort kommt lokal vom iPhone.
 - **T-64** Foto im Chat hinzufügen und vor dem Senden entfernen → Vorschau erscheint und verschwindet.
@@ -124,3 +124,18 @@ Wenn etwas hakt, notiere Testnummer und was du siehst, z. B. **T-05 – Anmeldun
 - **T-81** 📱 VoiceOver an → Ringwerte, Plus-Kacheln und aktueller Satz werden verständlich vorgelesen.
 - **T-82** Bewegung reduzieren an → Plus-Menü blendet nur ein, Health-Age-Punkte stehen still.
 - **T-83** Vom linken Rand wischen und Blätter nach unten ziehen → zurück bzw. geschlossen, überall.
+
+## Coach-Chat und Sprache
+
+- **T-84** 📱 In Today nach unten scrollen → die Tab-Leiste klappt ein und „Frag den Coach“ steht in der Mitte; antippen öffnet den Chat im Vollbild mit Zoom, und während der Bewegung lässt sich abbrechen.
+- **T-85** 📱 Online-Coach fragen → Die Antwort läuft Wort für Wort ein, Markdown (Listen, Fett) ist formatiert, „Stopp“ beendet sie und lässt den bisherigen Text stehen.
+- **T-86** 📱 Wellen-Knopf in der Eingabe → Mikrofon und Spracherkennung erlauben; „Ich höre zu“, „Ich denke nach“, „Ich spreche“ wechseln sichtbar, Tippen auf den Kreis unterbricht das Sprechen.
+- **T-87** 📱 Antwort lange drücken → „Vorlesen“ liest sie ohne Sternchen und Rauten vor.
+- **T-88** 📱 Coach öffnen → oben steht die Kugel, groß vor der ersten Frage, klein im Gespräch; sie ruht, wird beim Denken schneller und warm und pulsiert, solange die Antwort einläuft. Bewegung reduzieren an → sie steht still.
+- **T-89** 📱 Kugel antippen → Anruf im Vollbild: Die Kugel wächst mit deiner Stimme, Stummschalten hält das Mikrofon an, Auflegen beendet den Anruf, die Laufzeit läuft.
+- **T-90** 📱 Es gibt keinen Plus-Knopf mehr; Today, Food und Health bleiben, die Pille „Frag den Coach“ steht über bzw. in der Leiste. Gedrückt halten → Essen scannen, Nährwerte, Plan, Wasser, Fasten, Gewicht, Training starten, Fitness, Stimmung, Koffein, Atmen, Schlafplan; jede öffnet ihr Blatt.
+- **T-91** Im Coach „Wasser 500“ tippen → Karte „500 ml Wasser“; Speichern trägt ein (Food zeigt es), Ändern öffnet das Wasser-Blatt. Ebenso „Gewicht 82,4“ und „Kaffee“.
+- **T-92** Today morgens ohne Gewicht, mittags ohne Essen → Der „Jetzt“-Streifen zeigt passende Chips; ein Tipp öffnet die Aktion. Siri „Essen scannen“ und die Aktionstaste starten wie vorher.
+- **T-93** 📱 Anruf: Der Coach spricht → die Kugel pulst mit jedem Wort, ein Ring läuft nach deiner Frage vom Rand, der Rand glüht in der Recovery-Farbe. Untertitel-Knopf blendet den erkannten Text aus. Siri oder ein Anruf unterbricht → der Anruf endet mit Hinweis; App in den Hintergrund → ebenso.
+- **T-94** Coach beantwortet eine Frage → unter der Antwort steht „Beleg“; Antippen zeigt die gesendeten Tageswerte. „2 Eier und Toast“ tippen → Karte, „Im Tracker eintragen“ öffnet die Suche, nichts wird ohne Tipp gespeichert.
+- **T-95** 📱 Anruf: Der Coach spricht, du redest laut dazwischen → er schweigt und hört zu (Barge-in); bei leiser Umgebung und Lautsprecher prüfen, dass er sich nicht selbst unterbricht. „Timer 10 Minuten“ im Coach → Karte, Speichern plant die Mitteilung. Der Chip „Kontext: Food“ über der Eingabe lässt sich entfernen.
