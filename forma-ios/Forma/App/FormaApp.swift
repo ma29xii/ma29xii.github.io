@@ -40,6 +40,10 @@ struct FormaApp: App {
             .environment(hub)
             .preferredColorScheme(.dark)
             .tint(Theme.accent)
+            // Apple-Health-Werte per Kurzbefehl: nur über die Aktion „Health-Daten übernehmen“, kein URL-Schema.
+            .onReceive(NotificationCenter.default.publisher(for: .formaHealthImported)) { _ in
+                Task { @MainActor in hub.reloadBridge() }
+            }
         }
         // JournalAnswer bleibt im Schema, damit vorhandene Trainingsspeicher beim Update geöffnet werden.
         .modelContainer(for: Self.models, inMemory: FormaApp.isUITest)
@@ -71,6 +75,7 @@ struct RootView: View {
     @AppStorage("forma.onboarded") private var onboarded = false
     @Query(sort: \WorkoutSession.start, order: .reverse) private var sessions: [WorkoutSession]
     @State private var showOnboarding = false
+    @State private var plusOpen = false
     @Namespace private var coachTransition
     /// Was die Wurzel gerade präsentiert. Es folgt `app.liveWorkout` und `app.finishedSession`, solange die
     /// Trainingsseite aus dem Plus-Menü nicht offen ist (`trainingHomeOpen`); dann präsentiert sie selbst.
@@ -79,27 +84,42 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var app = app
-        TabView(selection: Binding(get: { app.selectedTab }, set: { app.selectTab($0) })) {
-            Tab("Today", systemImage: "circle.circle", value: AppTab.today) {
-                TodayView().scrollEdgeEffectStyle(.soft, for: .all)
-            }
-            Tab("Food", systemImage: "fork.knife", value: AppTab.food) {
-                FoodHomeView().scrollEdgeEffectStyle(.soft, for: .all)
-            }
-            Tab("Health", systemImage: "heart", value: AppTab.health) {
-                HealthView().scrollEdgeEffectStyle(.soft, for: .all)
-            }
+        // Alle vier Seiten bleiben am Leben (Scrollstand, Navigation), sichtbar ist nur die gewählte, mit sanfter Überblendung.
+        // Es gibt keine System-Tab-Leiste und kein Wischen der Seiten: Gewechselt wird über `FormaDock` (auch per Wischen darüber).
+        // Der Dock-Inset kommt per `safeAreaInset` normal in jeder Seite an; Seiten brauchen keinen eigenen Rand dafür.
+        ZStack {
+            page(.today) { TodayView() }
+            page(.food) { FoodHomeView() }
+            page(.training) { TrainingTab() }
+            page(.health) { HealthView() }
         }
-        // Eigene Mini-Leiste statt der System-Tableiste: schmale Kapsel mit den Tabs, „+“ daneben, kleine Pille darüber.
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: app.selectedTab)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            FormaDock(selected: app.selectedTab, coachVisible: app.coachPillVisible, namespace: coachTransition,
+            FormaDock(selected: app.selectedTab, coachVisible: app.coachPillVisible, plusOpen: $plusOpen,
+                      namespace: coachTransition,
                       onSelect: { app.selectTab($0) }, onOpen: { app.showCoach = true },
-                      onAction: { app.requestedAction = $0 },
-                      onReview: { app.requestedReview = $0; app.showCoach = true })
+                      onAction: { perform($0) })
+        }
+        // Das „+“-Menü liegt hier, außerhalb des Insets: volle Fläche für den Schleier, Platz für das Feld.
+        .overlay {
+            DockPlusLayer(isOpen: plusOpen, pillVisible: app.coachPillVisible, close: closePlus,
+                          onAction: { action in
+                              PlusUsage.record(action)
+                              closePlus()
+                              perform(action)
+                          },
+                          onReview: { span in
+                              closePlus()
+                              app.requestedReview = span
+                              app.showCoach = true
+                          })
         }
         .quickActions()
         .onChange(of: app.selectedTab) { app.coachPillVisible = true }
+        // Tipp auf die Einkaufs-Erinnerung: zum Food-Tab, der die Liste dann öffnet.
+        .onChange(of: FoodShoppingRoute.shared.requested, initial: true) { _, new in
+            if new { app.selectTab(.food) }
+        }
         .formaHaptic(.action, trigger: app.showCoach)
         .fullScreenCover(isPresented: $app.showCoach) {
             CoachView().navigationTransition(.zoom(sourceID: CoachAskPill.sourceID, in: coachTransition))
@@ -176,6 +196,26 @@ struct RootView: View {
         // Ganz am Ende: Der Tracker liegt so auch in den hier gezeigten Sheets (Profil, Zusammenfassung) im Environment.
         .achievementTracking(healthScope: hub.achievementHealthScope)
     }
+    /// Eine Seite der App. Die nicht gewählten bleiben im Baum, sind aber unsichtbar, nicht berührbar und für VoiceOver verborgen.
+    private func page<Content: View>(_ tab: AppTab, @ViewBuilder content: () -> Content) -> some View {
+        let active = app.selectedTab == tab
+        return content()
+            .scrollEdgeEffectStyle(.soft, for: .all)
+            .opacity(active ? 1 : 0)
+            .allowsHitTesting(active)
+            .accessibilityHidden(!active)
+            .zIndex(active ? 1 : 0)
+    }
+
+    private func closePlus() {
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.15)) { plusOpen = false }
+    }
+
+    private func perform(_ action: QuickAction) {
+        // Fitness ist ein Tab; die Aktion springt dorthin statt ein Blatt zu öffnen.
+        if action == .training { app.selectTab(.training) } else { app.requestedAction = action }
+    }
+
     private func syncPresentations() {
         let blocked = app.trainingHomeOpen
         shownWorkout = blocked ? nil : app.liveWorkout

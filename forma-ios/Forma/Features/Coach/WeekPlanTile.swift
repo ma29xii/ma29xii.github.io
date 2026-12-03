@@ -14,8 +14,12 @@ struct WeekPlanTile: View {
 
     private var plan: WeekPlan {
         let start = WeekPlanner.weekStart(for: .now)
+        // Der Coach hat gelernt, wie oft und an welchen Tagen du trainierst; der Plan richtet sich danach.
+        let learned = CoachLearning.load()
         let base = WeekPlanner.plan(.init(weekStart: start, recovery: recovery, sleepDebtHours: sleepDebtHours,
-                                          historyDays: historyDays, busyMinutes: busy))
+                                          historyDays: historyDays, busyMinutes: busy,
+                                          sessionsPerWeek: learned.sessionsPerWeek ?? 3,
+                                          preferredWeekdays: learned.preferredWeekdays))
         return WeekPlanner.moveIfBadNight(base, today: .now, recovery: recovery)
     }
 

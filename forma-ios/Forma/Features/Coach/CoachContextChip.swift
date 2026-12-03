@@ -10,6 +10,7 @@ struct CoachContextChip: View {
         switch tab {
         case .today: "Today"
         case .food: "Food"
+        case .training: "Training"
         case .health: "Health"
         }
     }

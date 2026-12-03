@@ -6,7 +6,6 @@ struct CaffeineStatusView: View {
     let bedtime: Date?
     /// Annahme für die nächste Dosis (eine Tasse).
     private let nextDose = CaffeineKind.cup.milligrams
-    @State private var showsExplanation = false
 
     var body: some View {
         let now = Date.now
@@ -29,11 +28,6 @@ struct CaffeineStatusView: View {
                     .font(.formaCaption).foregroundStyle(Theme.textSecondary)
                     .accessibilityIdentifier("plus.caffeine.cutoff")
             }
-            DisclosureGroup("Wie wird das berechnet?", isExpanded: $showsExplanation) {
-                Text(Caffeine.explanation).font(.formaCaption).foregroundStyle(Theme.textSecondary).padding(.top, Space.s1)
-            }
-            .font(.formaCaptionStrong)
-            .frame(minHeight: 44)
         }
     }
 

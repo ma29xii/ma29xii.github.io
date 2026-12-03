@@ -32,7 +32,9 @@ enum WeekPlanText {
         let start = WeekPlanner.weekStart(for: now, calendar: calendar)
         let recovery = c.recoveryAvailable ? c.scores.recovery : nil
         var plan = WeekPlanner.plan(.init(weekStart: start, recovery: recovery, sleepDebtHours: (c.sleepDebt ?? 0) / 3600,
-                                          historyDays: c.history.count, busyMinutes: nil), calendar: calendar)
+                                          historyDays: c.history.count, busyMinutes: nil,
+                                          sessionsPerWeek: c.personal.learned.sessionsPerWeek ?? 3,
+                                          preferredWeekdays: c.personal.learned.preferredWeekdays), calendar: calendar)
         plan = WeekPlanner.moveIfBadNight(plan, today: now, recovery: recovery, calendar: calendar)
         let lines = plan.days.map { day in
             let name = day.date.formatted(.dateTime.weekday(.wide).locale(.german))
@@ -55,6 +57,8 @@ enum WeekPlanner {
         /// Belegte Minuten je Tag (sieben Einträge), `nil` ohne Kalender-Erlaubnis.
         var busyMinutes: [Double]?
         var sessionsPerWeek = 3
+        /// Wochentage (Montag = 0), an denen du erfahrungsgemäß trainierst (`CoachLearning`). Sie kommen bei gleich freien Tagen zuerst dran.
+        var preferredWeekdays: [Int] = []
     }
 
     static let lowRecovery = 34
@@ -71,7 +75,9 @@ enum WeekPlanner {
         let busy = input.busyMinutes.flatMap { $0.count == 7 ? $0 : nil }
         // Höchstens vier Trainingstage, sonst lägen zwei nebeneinander.
         let count = min(max(input.sessionsPerWeek, 2), 4)
-        let order = (0..<7).sorted { (busy?[$0] ?? 0, $0) < (busy?[$1] ?? 0, $1) }
+        let preferred = input.preferredWeekdays
+        func rank(_ index: Int) -> Int { preferred.firstIndex(of: index) ?? preferred.count }
+        let order = (0..<7).sorted { (busy?[$0] ?? 0, rank($0), $0) < (busy?[$1] ?? 0, rank($1), $1) }
         var chosen: [Int] = []
         for index in order where chosen.count < count && !chosen.contains(where: { abs($0 - index) < 2 }) {
             chosen.append(index)

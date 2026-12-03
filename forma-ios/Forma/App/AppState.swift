@@ -4,7 +4,7 @@ import SwiftUI
 import UserNotifications
 
 enum AppTab: Hashable {
-    case today, food, health
+    case today, food, training, health
 }
 
 /// Globale Bedienzustände (Tab, Coach-Kontext, laufendes Training).

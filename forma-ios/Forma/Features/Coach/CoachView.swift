@@ -416,7 +416,7 @@ struct CoachView: View {
         let values = fields.isEmpty
             ? "Für diese Frage gehen keine Tageswerte mit."
             : "Dazu diese Tageswerte: \(fields.joined(separator: ", "))."
-        let personal = hub.isSample ? "" : " Dazu kommt dein persönlicher Kontext: Profil (Alter, Geschlecht, Gewicht, Größe), Ziele, Mittelwerte der letzten 7 Tage, letzte Trainings und was der Coach sich gemerkt hat."
+        let personal = hub.isSample ? "" : " Dazu kommt dein persönlicher Kontext: Profil (Alter, Geschlecht, Gewicht, Größe), Ziele, Mittelwerte der letzten 7 Tage, Gewohnheiten der letzten 8 Wochen, letzte Trainings und was der Coach sich gemerkt hat."
         let photos = attachments.isEmpty
             ? ""
             : " Außerdem \(attachments.count == 1 ? "dein Foto" : "deine \(attachments.count) Fotos")."

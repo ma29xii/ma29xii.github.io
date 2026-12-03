@@ -40,21 +40,12 @@ final class ScreenTour: XCTestCase {
         sleep(1)
     }
 
-    /// Die Tab-Leiste minimiert sich beim Scrollen (iOS 26). Erst ausklappen, dann wechseln.
+    /// Die einzige Leiste unten ist `FormaDock` mit festen Kennungen (tab.today, tab.food, tab.training, tab.health).
+    /// Es gibt keine System-Tab-Leiste mehr. Das Plus-Menü (`dock.plus`) ist ein Overlay über dem Dock.
     private func tab(_ name: String) {
-        // Eigene Mini-Leiste mit festen Kennungen („tab.today“); die System-Leiste ist ausgeblendet.
         let dockTab = app.buttons["tab.\(name.lowercased())"]
-        if dockTab.waitForExistence(timeout: 2), dockTab.isHittable { dockTab.tap(); sleep(1); return }
-        let target = app.tabBars.buttons[name]
-        if !(target.exists && target.isHittable) {
-            let minimized = app.tabBars.buttons.firstMatch
-            if minimized.exists && minimized.isHittable { minimized.tap() } else {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.955)).tap()
-            }
-            sleep(1)
-        }
-        if target.waitForExistence(timeout: 3) && target.isHittable { target.tap() }
-        else { _ = tapButton(beginningWith: name) }
+        XCTAssertTrue(dockTab.waitForExistence(timeout: 5), "Tab \(name) fehlt im Dock")
+        dockTab.tap()
         sleep(1)
     }
 
@@ -284,7 +275,8 @@ final class ScreenTour: XCTestCase {
         captureDetail("sleepplan.card", title: "Schlafplan", screenshot: "08i Today Schlafplan")
         if reveal(el("today.hydration")) { shot("08j Today Wasser") } else { XCTFail("Wasserkachel fehlt") }
 
-        XCTAssertTrue(openQuickAction("Fitness"), "Fitness im Kontextmenü der Coach-Pille fehlt")
+        // Fitness ist ein eigener Tab im Dock (kein Blatt mehr aus dem Plus-Menü).
+        tab("Training")
         shot("09 Training")
         if reveal(el("fitness.muscles")) { shot("09b Training unten") }
         let startButton = app.buttons["training.start"]
@@ -316,6 +308,14 @@ final class ScreenTour: XCTestCase {
             }
         }
         dismissSheet()
+
+        // Plus-Menü: Overlay über dem Dock, nur benutzte Aktionen, „Mehr“ klappt den Rest auf.
+        let plus = app.buttons["dock.plus"]
+        if plus.waitForExistence(timeout: 3) {
+            plus.tap()
+            if el("dock.more").waitForExistence(timeout: 3) { shot("14p Plus-Menü") } else { XCTFail("Plus-Menü öffnet nicht") }
+            plus.tap()
+        } else { XCTFail("Plus im Dock fehlt") }
 
         tab("Health")
         XCTAssertTrue(app.navigationBars["Health"].exists)

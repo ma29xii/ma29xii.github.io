@@ -34,9 +34,30 @@ final class DockMetricsTests: XCTestCase {
     func testPillAndPlusAreEquallyTallAndDockIsNarrow() {
         XCTAssertEqual(DockMetrics.plusSize, DockMetrics.pillHeight)
         XCTAssertGreaterThanOrEqual(DockMetrics.tabWidth, 44)
-        XCTAssertGreaterThanOrEqual(DockMetrics.pillHeight + DockMetrics.tabHeight, 0)
-        // Schmale Kapsel in der Mitte, nicht Rand zu Rand: deutlich unter der iPhone-Breite von 393 pt.
-        XCTAssertLessThan(DockMetrics.rowWidth(tabs: 3), 200)
-        XCTAssertEqual(DockMetrics.rowWidth(tabs: 3), 180)
+        // Alle Elemente gleich hoch: Tab-Kapsel (Tab + Rand) = Pille = „+“.
+        XCTAssertEqual(DockMetrics.tabHeight + DockMetrics.inset * 2, DockMetrics.pillHeight)
+        // Vier Tabs: schmale Kapsel in der Mitte, nicht Rand zu Rand (iPhone-Breite 393 pt).
+        XCTAssertEqual(FormaDock.tabs.count, 4)
+        XCTAssertEqual(DockMetrics.rowWidth(tabs: 4), 4 * 48 + 4 + 8 + 44)
+        XCTAssertLessThan(DockMetrics.rowWidth(tabs: 4), 300)
+    }
+
+    func testScrubbingPicksTabUnderFingerAndClamps() {
+        XCTAssertEqual(DockMetrics.tabIndex(atX: -50, count: 4), 0)
+        XCTAssertEqual(DockMetrics.tabIndex(atX: DockMetrics.inset + 1, count: 4), 0)
+        XCTAssertEqual(DockMetrics.tabIndex(atX: DockMetrics.inset + DockMetrics.tabWidth + 1, count: 4), 1)
+        XCTAssertEqual(DockMetrics.tabIndex(atX: DockMetrics.inset + DockMetrics.tabWidth * 3 + 1, count: 4), 3)
+        XCTAssertEqual(DockMetrics.tabIndex(atX: 9999, count: 4), 3)
+    }
+
+    func testDockHeightCountsPillOnlyWhenVisible() {
+        XCTAssertEqual(DockMetrics.dockHeight(pillVisible: false), DockMetrics.pillHeight + DockMetrics.bottomPadding)
+        XCTAssertEqual(DockMetrics.dockHeight(pillVisible: true) - DockMetrics.dockHeight(pillVisible: false),
+                       DockMetrics.pillHeight + DockMetrics.gap)
+    }
+
+    func testTrainingTabSitsNextToHealth() {
+        let order = FormaDock.tabs.map(\.tab)
+        XCTAssertEqual(order, [.today, .food, .training, .health])
     }
 }

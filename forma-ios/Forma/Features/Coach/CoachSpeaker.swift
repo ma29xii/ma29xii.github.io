@@ -23,7 +23,10 @@ final class CoachSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         guard !text.isEmpty else { completion?(); return }
         self.completion = completion
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "de-DE")
+        utterance.voice = CoachVoice.best()
+        // Etwas ruhiger und tiefer klingt erwachsener und klarer als der Standard.
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.97
+        utterance.pitchMultiplier = 0.94
         isSpeaking = true
         synthesizer.speak(utterance)
     }

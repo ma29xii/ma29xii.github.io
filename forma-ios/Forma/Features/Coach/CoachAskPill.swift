@@ -21,7 +21,7 @@ enum PillPlusRules {
 }
 
 /// Die Eingabe-Pille „Frag den Coach“ im Dock, einzeilig und klein. Tippen öffnet den Chat im Vollbild, mit Zoom aus der Pille.
-/// Langes Drücken zeigt die Schnellaktionen als Abkürzung; das runde „+“ neben dem Health-Tab (`DockPlusButton`) zeigt die Aktionen der Stunde.
+/// Langes Drücken zeigt die Schnellaktionen als Abkürzung; das runde „+“ neben der Tab-Kapsel (`DockPlusLayer`) zeigt die Aktionen, die du wirklich benutzt.
 struct CoachAskPill: View {
     static let sourceID = "dock.coach"
 
@@ -37,7 +37,7 @@ struct CoachAskPill: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
-            .font(.system(.caption, weight: .medium))
+            .font(.system(.subheadline, weight: .medium))
             .foregroundStyle(Theme.textSecondary)
             .padding(.horizontal, Space.s3)
             .frame(maxWidth: .infinity, minHeight: DockMetrics.pillHeight)
