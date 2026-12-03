@@ -135,6 +135,9 @@ jobs:
       - name: Unit-Tests
         run: |
           set +e
+          # Die Widget-Schnappschüsse (WidgetVariantSnapshotTests) schreiben hierher.
+          mkdir -p "$RUNNER_TEMP/widget-varianten"
+          export TEST_RUNNER_FORMA_WIDGET_OUT="$RUNNER_TEMP/widget-varianten"
           xcodebuild test -project Forma.xcodeproj -scheme Forma -only-testing:FormaTests \
             -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
             -resultBundlePath "$RUNNER_TEMP/unit.xcresult" > "$RUNNER_TEMP/unit.log" 2>&1
@@ -153,6 +156,15 @@ jobs:
             grep -E "Test Case .* failed|error:" "$RUNNER_TEMP/unit.log" | sed "s#$GITHUB_WORKSPACE/forma-ios/##" | head -40
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
+
+      - name: Widget-Varianten als Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Widget-Varianten
+          path: ${{ runner.temp }}/widget-varianten
+          retention-days: 14
+          if-no-files-found: ignore
 
       - name: UI-Rundgang
         if: always()

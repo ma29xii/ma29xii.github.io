@@ -27,13 +27,10 @@ final class Runde11TodayTests: XCTestCase {
         XCTAssertEqual(TickArc.filledTicks(fraction: .nan, count: 41), 0)
     }
 
-    // T5: Energie als eigene Kachel mit Zustandsfarbe.
-    func testEnergyTileExistsAndColorsByLevel() {
+    // T5: Energie als eigene Kachel (Balkenfarbe ist seit der Vereinheitlichung für alle Kennzahlen gleich: Theme.strain).
+    func testEnergyTileExists() {
         XCTAssertTrue(TodayTile.allCases.contains(.energy))
         XCTAssertEqual(TodayTile.energy.title, "Energie")
-        XCTAssertEqual(EnergyTile.tint(80), Theme.recoveryHigh)
-        XCTAssertEqual(EnergyTile.tint(50), Theme.recoveryMid)
-        XCTAssertEqual(EnergyTile.tint(10), Theme.older)
     }
 
     // T6/T7: Die Kachel „Kennzahlen“ ist jetzt die Schritte-Kachel und bleibt immer sichtbar.
