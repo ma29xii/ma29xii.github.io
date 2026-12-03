@@ -49,12 +49,6 @@ struct FoodAdaptiveSection: View {
                     .font(.formaBody)
                     .foregroundStyle(Theme.textSecondary)
             }
-            DisclosureGroup("Wie wird das berechnet?") {
-                Text("Forma vergleicht, was du in den letzten drei Wochen gegessen hast, mit der Veränderung deines Gewichts. Das Gewicht wird geglättet, damit Wasser und Tagesschwankungen nicht zählen. Ein Kilo Körpergewicht entspricht etwa 7.700 kcal. Bedarf = durchschnittliche Aufnahme − Gewichtstrend × 7.700 kcal. Nur Tage mit mindestens 800 erfassten kcal zählen. Das Ziel ändert sich höchstens einmal pro Woche und nur, wenn du es übernimmst. Prinzip der Energiebilanz: Hall et al., The Lancet 2011.")
-                    .font(.formaCaption)
-                    .foregroundStyle(Theme.textSecondary)
-            }
-            .frame(minHeight: 44)
         } header: {
             Text("Angepasstes Ziel").formaLabelStyle()
         }

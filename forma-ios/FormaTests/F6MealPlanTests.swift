@@ -160,11 +160,22 @@ final class F6MealPlanTests: XCTestCase {
         XCTAssertEqual(item.meal, .dinner)
     }
 
-    func testPlannedDishAppearsInShoppingList() throws {
+    func testPlannedDishAppearsInShoppingListAsItsIngredients() throws {
         let dish = try XCTUnwrap(MealPlanLogic.recipes.first)
         let item = try MealPlanLogic.item(for: dish, day: Self.day, meal: .dinner)
         let lines = FoodPlanLogic.shoppingLines(from: [try XCTUnwrap(item.entry)], today: Self.day)
-        XCTAssertEqual(lines.map(\.name), [dish.name])
+        XCTAssertEqual(Set(lines.map(\.name)), Set(dish.ingredients))
+        XCTAssertFalse(lines.map(\.name).contains(dish.name))
+    }
+
+    func testSameIngredientInTwoDishesCountsMeals() throws {
+        var dish = try XCTUnwrap(MealPlanLogic.recipes.first)
+        dish.portions = 1
+        let first = try XCTUnwrap(MealPlanLogic.item(for: dish, day: Self.day, meal: .dinner).entry)
+        let second = try XCTUnwrap(MealPlanLogic.item(for: dish, day: Self.day, meal: .lunch).entry)
+        let lines = FoodPlanLogic.shoppingLines(from: [first, second], today: Self.day)
+        XCTAssertEqual(lines.count, dish.ingredients.count)
+        XCTAssertTrue(lines.allSatisfy { $0.quantity.text == "für 2 Mahlzeiten" })
     }
 
     // MARK: Food-Karten unten

@@ -143,13 +143,11 @@ private struct FoodHomeContent: View {
         List {
             VStack(spacing: Space.s4) {
                 if hub.isSample { SampleDataBadge() }
+                // Der Plan steht vorn; Kalorien und Eiweiß sind eine ruhige Zeile darunter.
+                FoodPlanHeader(plannedNames: plannedEntries.map { $0.product.name }, open: { route = $0 })
                 Button { route = .goals } label: {
-                    FoodDayHero(energy: FoodSum(entries.map(\.energy)),
-                                plannedKcal: FoodSum(plannedEntries.map(\.kcal)).known,
-                                protein: FoodSum(entries.map(\.protein)),
-                                carbs: FoodSum(entries.map(\.carbohydrates)),
-                                fat: FoodSum(entries.map(\.fat)),
-                                target: target, goals: goals)
+                    FoodDayBrief(energy: FoodSum(entries.map(\.energy)), target: target,
+                                 protein: FoodSum(entries.map(\.protein)), proteinGoal: goals.protein)
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Öffnet die Ziele")
@@ -246,6 +244,12 @@ private struct FoodHomeContent: View {
             }
         }
         .onDisappear { app.coachPillVisible = true }
+        // Tipp auf die Einkaufs-Erinnerung öffnet die Liste.
+        .onChange(of: FoodShoppingRoute.shared.requested, initial: true) { _, requested in
+            guard requested else { return }
+            FoodShoppingRoute.shared.consume()
+            route = .shopping
+        }
         .navigationDestination(item: $route) { route in
             switch route {
             case .water: FoodWaterView()

@@ -80,6 +80,7 @@ private struct FoodPlanContent: View {
     @State private var notice: String?
     @State private var pendingJob: PlanJob?
     @State private var autostarted = false
+    @State private var showGuide = false
 
     init(planTomorrow: Bool, startInShopping: Bool = false) {
         self.planTomorrow = planTomorrow
@@ -115,6 +116,7 @@ private struct FoodPlanContent: View {
         .sheet(item: $adding) { target in
             FoodPlanAddView(day: target.day)
         }
+        .sheet(isPresented: $showGuide) { FoodShoppingGuide() }
         .alert("Das hat nicht geklappt", isPresented: $saveError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -344,6 +346,18 @@ private struct FoodPlanContent: View {
             }
             .listRowBackground(Theme.card)
         }
+        if lines.contains(where: { !$0.bought }) {
+            Section {
+                Button { showGuide = true } label: {
+                    Text("Einkauf starten").frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .accessibilityIdentifier("shopping.start")
+            }
+        }
+        FoodShoppingReminderSection()
         ForEach(ShoppingGroup.allCases, id: \.self) { group in
             let inGroup = lines.filter { $0.group == group }
             if !inGroup.isEmpty {

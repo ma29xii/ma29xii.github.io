@@ -113,7 +113,8 @@ enum ShoppingGroup: Int, CaseIterable, Sendable {
 
 /// Gesammelte Menge eines Lebensmittels in Gramm, Milliliter oder Portionen.
 struct ShoppingQuantity: Equatable, Sendable {
-    enum Kind: String, Sendable { case grams, milliliters, servings }
+    /// `meals`: Zutat eines geplanten Gerichts ohne Mengenangabe; der Wert zählt die Mahlzeiten, für die sie gebraucht wird.
+    enum Kind: String, Sendable { case grams, milliliters, servings, meals }
 
     let kind: Kind
     var value: Double
@@ -126,6 +127,9 @@ struct ShoppingQuantity: Equatable, Sendable {
             return value >= 1_000 ? FoodText.liters(value) : FoodText.number(value.rounded()) + " ml"
         case .servings:
             return value == 1 ? "1 Portion" : FoodText.number(value, digits: 2) + " Portionen"
+        case .meals:
+            let count = max(1, Int(value.rounded(.up)))
+            return count == 1 ? "für 1 Mahlzeit" : "für \(count) Mahlzeiten"
         }
     }
 }
@@ -236,10 +240,8 @@ enum FoodPlanLogic {
         }
         var order: [String] = []
         var buckets: [String: Bucket] = [:]
-        for entry in entries where !entry.logged && entry.day >= start {
-            guard let quantity = quantity(for: entry) else { continue }
-            let key = [entry.product.name.lowercased(), (entry.product.brand ?? "").lowercased(), quantity.kind.rawValue]
-                .joined(separator: "|")
+        func add(name: String, brand: String?, quantity: ShoppingQuantity, entry: FoodPlanEntry) {
+            let key = [name.lowercased(), (brand ?? "").lowercased(), quantity.kind.rawValue].joined(separator: "|")
             if var bucket = buckets[key] {
                 bucket.quantity.value += quantity.value
                 bucket.ids.append(entry.id)
@@ -247,9 +249,23 @@ enum FoodPlanLogic {
                 buckets[key] = bucket
             } else {
                 order.append(key)
-                buckets[key] = Bucket(name: entry.product.name, brand: entry.product.brand, quantity: quantity,
-                                      ids: [entry.id], allBought: entry.bought)
+                buckets[key] = Bucket(name: name, brand: brand, quantity: quantity, ids: [entry.id], allBought: entry.bought)
             }
+        }
+        for entry in entries where !entry.logged && entry.day >= start {
+            guard let quantity = quantity(for: entry) else { continue }
+            // Ein geplantes Gericht ist nichts, was man kauft: die Liste führt seine Zutaten.
+            if MealPlanLogic.isCoachDish(entry.product), let brand = entry.product.brand {
+                let ingredients = brand.components(separatedBy: ", ").map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+                if !ingredients.isEmpty {
+                    for name in ingredients {
+                        add(name: name, brand: nil, quantity: ShoppingQuantity(kind: .meals, value: entry.amount), entry: entry)
+                    }
+                    continue
+                }
+            }
+            add(name: entry.product.name, brand: entry.product.brand, quantity: quantity, entry: entry)
         }
         let lines = order.compactMap { key in
             buckets[key].map {
