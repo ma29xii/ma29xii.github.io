@@ -4,7 +4,6 @@ import SwiftUI
 struct RestDayCard: View {
     @Environment(DataHub.self) private var hub
     @AppStorage(DayModeStore.key) private var storedMode = ""
-    @State private var showsExplanation = false
 
     private var advice: RestDayAdvice? {
         guard !hub.isSample else { return nil }
@@ -28,12 +27,6 @@ struct RestDayCard: View {
                     ForEach(advice.reasons, id: \.self) { reason in
                         Text("· " + reason).font(.formaCaption).foregroundStyle(Theme.textSecondary)
                     }
-                    DisclosureGroup("Wie wird das berechnet?", isExpanded: $showsExplanation) {
-                        Text(RestDayAdvice.explanation).font(.formaCaption).foregroundStyle(Theme.textSecondary)
-                            .padding(.top, Space.s1)
-                    }
-                    .font(.formaCaptionStrong)
-                    .frame(minHeight: 44)
                 }
                 .padding(Space.card)
                 .frame(maxWidth: .infinity, alignment: .leading)

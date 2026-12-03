@@ -58,7 +58,7 @@ enum Muscle: String, CaseIterable, Identifiable, Sendable {
 /// Bewegungen mit eigener Animation (die wichtigsten Grundübungen).
 enum ExerciseMotion: String, CaseIterable, Sendable {
     case squat, deadlift, romanianDeadlift, benchPress, overheadPress, pullUp, latPulldown
-    case barbellRow, cableRow, curl, pushdown, lateralRaise, splitSquat, hipThrust, pushUp
+    case barbellRow, cableRow, curl, pushdown, lateralRaise, splitSquat, hipThrust, pushUp, plank, legPress
 }
 
 /// Alles, was die App zu einer Übung weiß: Muskeln, Ausrüstung und richtige Ausführung.
@@ -276,7 +276,7 @@ enum ExerciseCatalog {
                   "Absenken, bis du hinten am Oberschenkel eine starke Dehnung spürst.",
                   "Hüfte nach vorn bringen und aufrichten."],
           mistakes: ["Knie zu stark beugen – dann wird es normales Kreuzheben.", "Rücken rundet sich."]),
-        e("Beinpresse", "Beine", "Maschine", [.quads, .glutes], [.hamstrings], .legs,
+        e("Beinpresse", "Beine", "Maschine", [.quads, .glutes], [.hamstrings], .legs, motion: .legPress,
           steps: ["Rücken fest ans Polster, Füße schulterbreit auf der Platte.",
                   "Sicherung lösen, Platte kontrolliert absenken.",
                   "Tief gehen, solange der untere Rücken am Polster bleibt.",
@@ -364,7 +364,7 @@ enum ExerciseCatalog {
           mistakes: ["Unterarme heben von der Bank ab.", "Zu kleine Bewegung."]),
 
         // Rumpf
-        e("Plank", "Rumpf", "Körpergewicht", [.abs], [.obliques, .lowerBack], .hold,
+        e("Plank", "Rumpf", "Körpergewicht", [.abs], [.obliques, .lowerBack], .hold, motion: .plank,
           steps: ["Unterarme unter den Schultern, Körper gerade.",
                   "Po und Bauch anspannen, Becken leicht einrollen.",
                   "Kopf in Verlängerung der Wirbelsäule.",

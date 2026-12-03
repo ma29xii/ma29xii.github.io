@@ -37,7 +37,9 @@ struct ExerciseDetailView: View {
                 switch current {
                 case .guide:
                     if let info = ExerciseCatalog.info(for: exercise.name) {
+                        ExerciseTargetChips(info: info)
                         ExerciseGuideSections(info: info)
+                        ExerciseTipsSection(name: info.name, equipment: info.equipment, group: info.group)
                     } else {
                         Text("Für eigene Übungen gibt es keine Anleitung. Die Karte zeigt die Hauptmuskeln der Gruppe „\(exercise.muscle)“.")
                             .font(.formaBody).foregroundStyle(Theme.textSecondary).padding(.top, Space.s5)

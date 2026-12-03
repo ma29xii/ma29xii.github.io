@@ -34,8 +34,6 @@ struct LoadTrendCard: View {
                         } else {
                             Text("Noch zu wenig Verlauf (4 Wochen nötig)").font(.formaBody).foregroundStyle(Theme.textSecondary)
                         }
-                        DashboardHeading(title: "Wie wird das berechnet?")
-                        Text(LoadTrend.explanation).font(.formaCaption).foregroundStyle(Theme.textSecondary)
                     }
                     .padding(Space.card)
                     .frame(maxWidth: .infinity, alignment: .leading)
