@@ -149,6 +149,7 @@ enum CoachEngine {
     static func localAnswer(to question: String, _ c: Context) -> String {
         let q = question.lowercased()
         if WeekPlanText.isRequest(question) { return WeekPlanText.answer(c) }
+        if DayReview.isRequest(question) { return DayReview.answer(c) }
         let s = c.scores
         let selected = selectedFields(for: question)
         let measurements: [ExternalField] = [.energy, .stress, .sleepNeed, .sleepDebt, .stepGoal]

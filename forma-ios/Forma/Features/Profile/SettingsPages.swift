@@ -94,6 +94,7 @@ struct SettingsSourcesPage: View {
                         .id(SettingsID.lastUpdate)
                     }
                     connectionRows
+                    appleHealthRow
                     if case .connected = hub.google, hub.importCounts != nil || hub.historyProgress != nil {
                         DisclosureGroup("Diagnose") {
                             Text([hub.importCounts, hub.historyProgress].compactMap { $0 }.joined(separator: "\n"))
@@ -117,6 +118,25 @@ struct SettingsSourcesPage: View {
             Button("Trennen", role: .destructive) { hub.disconnectGoogle() }
         } message: {
             Text("Health liest dann keine neuen Werte mehr. Du kannst jederzeit wieder verbinden.")
+        }
+    }
+
+    /// Apple Health als zweite Quelle: füllt nur, was Google nicht liefert. Ohne Freischaltung im Build nur ein Hinweis.
+    @ViewBuilder private var appleHealthRow: some View {
+        if !hub.isSample {
+            if HealthKitAccess.isEntitled {
+                Button {
+                    Task { await hub.connectAppleHealth() }
+                } label: {
+                    Label(hub.healthKitDays.isEmpty ? "Apple Health verbinden" : "Apple Health aktualisieren",
+                          systemImage: "heart.text.square")
+                }
+                .accessibilityIdentifier("profile.applehealth.connect")
+            } else {
+                Text("Apple Health ist in diesem Build nicht freigeschaltet.")
+                    .font(.formaCaption).foregroundStyle(Theme.textSecondary)
+                    .accessibilityIdentifier("profile.applehealth.unavailable")
+            }
         }
     }
 

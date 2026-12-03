@@ -63,3 +63,11 @@ final class WeekPlanTextTests: XCTestCase {
         XCTAssertFalse(WeekPlanText.isRequest("Wie war die Woche beim Schlaf?"))
     }
 }
+
+final class DayReviewTests: XCTestCase {
+    func testRecognizesReviewQuestions() {
+        XCTAssertTrue(DayReview.isRequest("Wie war mein Tag?"))
+        XCTAssertTrue(DayReview.isRequest("Mach einen Rückblick"))
+        XCTAssertFalse(DayReview.isRequest("Wie war mein Schlaf?"))
+    }
+}

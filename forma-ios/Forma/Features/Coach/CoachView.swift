@@ -80,7 +80,15 @@ struct CoachView: View {
                             WeekPlanTile(recovery: context.recoveryAvailable ? context.scores.recovery : nil,
                                          sleepDebtHours: (context.sleepDebt ?? 0) / 3600, historyDays: context.history.count)
                         }
-                        if let entry = pendingEntry {
+                        if let entry = pendingEntry, case .meal(let items) = entry, online {
+                            MealEstimateCard(
+                                text: items.joined(separator: ", "), onTracker: { changeEntry(entry) },
+                                onSaved: { note in
+                                    pendingEntry = nil
+                                    savedEntries += 1
+                                    model.messages.append(ChatMessage(role: .coach, text: note, localOnly: true))
+                                }, onDiscard: { pendingEntry = nil })
+                        } else if let entry = pendingEntry {
                             QuickEntryCard(entry: entry, onSave: { saveEntry(entry) }, onChange: { changeEntry(entry) },
                                            onDiscard: { pendingEntry = nil })
                         }

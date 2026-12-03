@@ -11,7 +11,11 @@ struct CoachStartPanel: View {
     @State private var dismissed = TrainingAdjustment.dismissedToday
 
     /// Jede Frage hat eine lokale Antwort in `CoachEngine.localAnswer`; „Wann soll ich …“ bleibt für den UI-Rundgang.
-    private let suggestions = ["Wie war mein Schlaf?", "Soll ich heute trainieren?", "Wann soll ich ins Bett?", "Wie viel Belastung ist heute gut?"]
+    private var suggestions: [String] {
+        let base = ["Wie war mein Schlaf?", "Soll ich heute trainieren?", "Wann soll ich ins Bett?", "Wie viel Belastung ist heute gut?"]
+        // Abends kommt der Rückblick dazu.
+        return context.hour >= 18 ? base + ["Wie war mein Tag?"] : base
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s3) {

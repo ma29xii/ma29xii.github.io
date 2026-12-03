@@ -104,11 +104,6 @@ final class DesignTodayTests: XCTestCase {
         XCTAssertEqual(TodayTile.storedKinds(for: "hydration"), [.hydration])
     }
 
-    func testMissingMeasurementsAreRecognized() {
-        XCTAssertFalse(TodayView.hasAnyMeasurement(DayMetrics(date: day)))
-        XCTAssertTrue(TodayView.hasAnyMeasurement(DayMetrics(date: day, steps: 10)))
-    }
-
     func testStressSpokenValue() {
         XCTAssertEqual(StressMonitorCard.spokenValue(nil), "Keine Messung")
         XCTAssertEqual(StressMonitorCard.spokenValue(1.24), "1,2 von 3, Mittel")

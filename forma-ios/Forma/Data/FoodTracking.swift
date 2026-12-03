@@ -175,7 +175,8 @@ struct FoodPhotoPortion: Identifiable {
             code: "photo-" + UUID().uuidString, name: guess.name, brand: nil, base: .grams, servingSize: nil,
             per100: FoodNutrients(values: [.energy: guess.kcal * factor, .protein: guess.protein * factor,
                                            .carbohydrates: guess.carbs * factor, .fat: guess.fat * factor]),
-            perServing: FoodNutrients())
+            perServing: FoodNutrients(),
+            micros100: guess.micros.map { $0.mapValues { $0 * factor } })
         grams = guess.grams
         guessedGrams = guess.grams
     }

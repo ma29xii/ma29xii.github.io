@@ -7,7 +7,7 @@
 - Fehlt der Schlüssel, aber der Code fragt trotzdem an, wirft `requestAuthorization` eine Ausnahme und die App stürzt ab.
 
 ## Was der Code tut
-- `HealthKitAccess.isEntitled` prüft das eingebettete Profil (`embedded.mobileprovision`) auf `com.apple.developer.healthkit`. Nur dann wird angefragt. Sonst: kein Aufruf, `[]`, die App läuft normal mit Google.
+- `HealthKitAccess.isEntitled` ist ohne Build-Bedingung `FORMA_HEALTHKIT` immer `false`; mit ihr prüft es das eingebettete Profil (`embedded.mobileprovision`) auf `com.apple.developer.healthkit`. Nur dann wird angefragt. Sonst: kein Aufruf, `[]`, die App läuft normal mit Google.
 - TestFlight/App Store haben kein eingebettetes Profil und gelten als erlaubt.
 - Abgelehnte Freigabe oder Abfragefehler stürzen nicht ab; Abfragefehler stehen als Hinweis in Einstellungen → Datenquellen (`hub.syncNote`).
 - `Info.plist` hat `NSHealthShareUsageDescription`. Schreiben (`NSHealthUpdateUsageDescription`) braucht die App nicht.
@@ -20,8 +20,10 @@
 5. **Falsche Erkennung:** Enthält das Profil das Wort `com.apple.developer.healthkit` aus anderem Grund, wird fälschlich angefragt. Unwahrscheinlich; ein Absturz wäre dann an `requestAuthorization` sichtbar.
 
 ## HealthKit wirklich einschalten (bezahltes Entwicklerkonto)
-1. In `project.yml` bei `CODE_SIGN_ENTITLEMENTS` `Forma/Resources/Forma.healthkit.entitlements` eintragen.
+1. In `project.yml` bei `CODE_SIGN_ENTITLEMENTS` `Forma/Resources/Forma.healthkit.entitlements` eintragen und beim Forma-Target `SWIFT_ACTIVE_COMPILATION_CONDITIONS: FORMA_HEALTHKIT` setzen. Ohne diese Bedingung bleibt `HealthKitAccess.isEntitled` immer `false` (auch bei TestFlight, wo kein Profil zum Prüfen da ist).
 2. Im Apple-Developer-Portal die App-ID `com.ma29xii.forma` um HealthKit erweitern, Profil neu erzeugen.
 3. XcodeGen laufen lassen, bauen, auf einem echten iPhone prüfen (Simulator reicht für die Freigabe nicht).
 
 Nicht geprüft: nichts davon lief auf einem Gerät.
+
+6. **Oberfläche:** Einstellungen → Datenquelle zeigt „Apple Health verbinden“ nur bei freigeschaltetem Build, sonst den Hinweis „nicht freigeschaltet“.

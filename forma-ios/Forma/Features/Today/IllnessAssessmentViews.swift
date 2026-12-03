@@ -118,7 +118,8 @@ struct IllnessAssessmentSection: View {
                     Text("Noch zu wenig Daten").font(.formaBody).foregroundStyle(Theme.textSecondary)
                 }
                 DisclosureGroup("Wie wird das berechnet?", isExpanded: $showsExplanation) {
-                    Text(IllnessAssessment.explanation).font(.formaCaption).foregroundStyle(Theme.textSecondary)
+                    Text(IllnessAssessment.explanation + " " + HRVMetric.note)
+                        .font(.formaCaption).foregroundStyle(Theme.textSecondary)
                         .padding(.top, Space.s1)
                 }
                 .font(.formaCaptionStrong)
@@ -133,7 +134,7 @@ struct IllnessAssessmentSection: View {
 /// Mitteilung, sobald der Hinweis deutlich ist (einmal pro Tag, ohne Werte). Nur mit Erlaubnis und eingeschalteter Einstellung.
 @MainActor
 enum IllnessHintNotifier {
-    static let enabledKey = "forma.coach.illnessHint"
+    nonisolated static let enabledKey = "forma.coach.illnessHint"
     static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
 
     static func sendIfDue(day: DayMetrics, history: [DayMetrics], now: Date = .now,

@@ -26,6 +26,7 @@ struct FoodPhotoSheet: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var showCamera = false
     @State private var task: Task<Void, Never>?
+    @State private var describe = ""
     @State private var saveError = false
     @State private var camera = CameraAccess.State.unavailable
     /// `meal`: vorgewählte Mahlzeit (z. B. aus „Frühstück hinzufügen“); ohne Angabe nach Uhrzeit.
@@ -42,10 +43,12 @@ struct FoodPhotoSheet: View {
                 VStack(alignment: .leading, spacing: Space.s5) {
                     preview
                     switch phase {
-                    case .idle: sources
+                    case .idle:
+                        sources
+                        textEstimate
                     case .estimating: estimating
                     case .results: results
-                    case .empty: message("Auf dem Foto wurde kein Essen erkannt.", retry: true)
+                    case .empty: message("Es wurde kein Essen erkannt.", retry: true)
                     case .failed(let text): message(text, retry: true)
                     }
                 }
@@ -184,6 +187,51 @@ struct FoodPhotoSheet: View {
         }
     }
 
+    /// Statt Foto: Essen mit eigenen Worten beschreiben; die Schätzung läuft über denselben Prüfschritt.
+    @ViewBuilder private var textEstimate: some View {
+        if consent {
+            VStack(alignment: .leading, spacing: Space.s3) {
+                TextField("Oder beschreib es: 2 Rühreier, Toast, Kaffee", text: $describe, axis: .vertical)
+                    .lineLimit(1...3)
+                    .padding(Space.s3)
+                    .frame(minHeight: 44)
+                    .background(Theme.card, in: .rect(cornerRadius: Radius.plate))
+                    .accessibilityIdentifier("food.describe")
+                Button(action: runText) {
+                    Label("Aus Text schätzen", systemImage: "text.badge.checkmark")
+                        .font(.formaRowTitle)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                }
+                .buttonStyle(.glass)
+                .disabled(describe.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Text("Der Text geht zur Schätzung an Anthropic, bei Ausfall an OpenAI.")
+                    .font(.formaCaption)
+                    .foregroundStyle(Theme.textTertiary)
+            }
+        }
+    }
+
+    private func runText() {
+        let text = describe
+        task?.cancel()
+        phase = .estimating
+        task = Task { @MainActor in
+            do {
+                let guesses = try await FoodVision.estimate(text: text)
+                try Task.checkCancellation()
+                portions = guesses.compactMap(FoodPhotoPortion.init(guess:)).map { portion in
+                    var adjusted = portion
+                    adjusted.grams = FoodCorrections.adjusted(portion.grams, name: portion.product.name)
+                    return adjusted
+                }
+                phase = portions.isEmpty ? .empty : .results
+            } catch {
+                guard !Task.isCancelled else { return }
+                phase = .failed(Self.text(for: error))
+            }
+        }
+    }
+
     private var estimating: some View {
         HStack(spacing: Space.s3) {
             ProgressView()
@@ -220,7 +268,7 @@ struct FoodPhotoSheet: View {
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
             if retry {
-                Button("Anderes Foto") { reset() }
+                Button("Nochmal") { reset() }
                     .buttonStyle(.glass)
                     .frame(minHeight: 44)
             }

@@ -1,14 +1,20 @@
 import Foundation
 import HealthKit
 
-/// Ob dieses Build HealthKit nutzen darf. Ohne Entitlement (kostenlose Apple-ID per Sideloadly) löst schon die
-/// Berechtigungsanfrage eine Ausnahme aus. Deshalb zuerst das eingebettete Profil prüfen.
+/// Ob dieses Build HealthKit nutzen darf. Ohne Entitlement (kostenlose Apple-ID per Sideloadly, auch TestFlight ohne
+/// den Schlüssel) löst schon die Berechtigungsanfrage eine Ausnahme aus. Darum nur mit der Build-Einstellung
+/// `FORMA_HEALTHKIT` (zusammen mit `Forma.healthkit.entitlements`, siehe reviews/healthkit-sideload.md) und, falls ein
+/// Profil eingebettet ist, nur wenn es den Schlüssel enthält.
 enum HealthKitAccess {
     nonisolated static var isEntitled: Bool {
+        #if FORMA_HEALTHKIT
         guard HKHealthStore.isHealthDataAvailable() else { return false }
         guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
               let data = try? Data(contentsOf: url) else { return true } // TestFlight und App Store haben kein Profil im Paket
         return String(decoding: data, as: UTF8.self).contains("com.apple.developer.healthkit")
+        #else
+        return false
+        #endif
     }
 }
 

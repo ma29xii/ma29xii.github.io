@@ -78,6 +78,9 @@ final class DataHub {
         daySnapshots = frozen
     }
 
+    /// Auf Tipp in den Einstellungen: fragt die Freigabe an (falls nötig) und lädt Apple-Health-Werte.
+    func connectAppleHealth() async { await refreshHealthKit() }
+
     func refreshHealthKit() async {
         guard !isSample, !isUITest else { return }
         let loaded = await healthKit.load(days: 60, calendar: calendar(), now: now())

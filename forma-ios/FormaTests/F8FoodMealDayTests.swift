@@ -299,3 +299,30 @@ final class F8FoodMicroTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(FoodMicro.total(of: [entry, copy])[.vitaminC]), 100, accuracy: 1e-9)
     }
 }
+
+/// F8: KI-Schätzung der Mikronährstoffe.
+final class F8FoodGuessMicroTests: XCTestCase {
+    func testParseKeepsOnlyPlausibleKnownMicros() throws {
+        let json = #"{"foods":[{"name":"Orange","grams":150,"kcal":70,"protein":1,"carbs":15,"fat":0.2,"confidence":0.8,"micros":{"vitaminC":80,"iron":900,"unbekannt":1}}]}"#
+        let guess = try XCTUnwrap(FoodVision.parse(json).first)
+        XCTAssertEqual(guess.micros, ["vitaminC": 80])
+    }
+
+    func testPortionCarriesMicrosPerHundredGramsIntoTheEntry() throws {
+        let guess = FoodGuess(name: "Orange", grams: 200, kcal: 94, protein: 2, carbs: 20, fat: 0.4,
+                              confidence: 0.9, micros: ["vitaminC": 100])
+        let portion = try XCTUnwrap(FoodPhotoPortion(guess: guess))
+        XCTAssertEqual(try XCTUnwrap(portion.product.micros100?["vitaminC"]), 50, accuracy: 1e-9)
+        let entry = FoodEntry(date: .now, meal: .snack, product: portion.product, amount: 100, in: .base,
+                              nutrients: try XCTUnwrap(portion.product.nutrients(for: 100, in: .base)))
+        XCTAssertEqual(try XCTUnwrap(entry.micros["vitaminC"]), 50, accuracy: 1e-9)
+    }
+
+    func testTextEstimateRejectsEmptyInput() async {
+        do {
+            _ = try await FoodVision.estimate(text: "  ", anthropicKey: "k", openAIKey: nil, maySend: { true },
+                                              send: { _ in XCTFail("kein Versand"); return Data() })
+            XCTFail("leerer Text muss scheitern")
+        } catch {}
+    }
+}

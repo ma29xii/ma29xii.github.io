@@ -248,12 +248,6 @@ struct TodayView: View {
         }
     }
 
-    nonisolated static func hasAnyMeasurement(_ day: DayMetrics) -> Bool {
-        day.steps != nil || day.sleep != nil || day.hrv != nil || day.restingHR != nil
-            || day.activeEnergy != nil || day.respiratoryRate != nil || day.spo2 != nil
-            || day.skinTemperature != nil || day.vo2max != nil || !day.workouts.isEmpty
-    }
-
     /// Schlafschuld als kurze Zeile unter der Schlaf-Kapsel, erst ab 15 Minuten.
     /// Kurz und einzeilig unter SLEEP, z. B. „−1:19 h“; VoiceOver liest die Langform.
     nonisolated static func debtNote(_ debt: TimeInterval) -> String? {

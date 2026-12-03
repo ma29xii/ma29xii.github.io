@@ -57,6 +57,7 @@ struct RingDetailView: View {
         }
         if kind == .sleep {
             SleepNapCard(day: day.date)
+            AlcoholEffectCard()
             SleepPlanCard()
         }
         // F5-02: Beiträge ohne Messung gar nicht zeigen.
