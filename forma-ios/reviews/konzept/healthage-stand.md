@@ -33,3 +33,8 @@ Hinweis: 3B will `OrbMotion` später zu gemeinsamer Neige-Quelle (ein `CMMotionM
 - HealthKit-Entitlement nur als `Forma.healthkit.entitlements`, Details in `reviews/healthkit-sideload.md`.
 - Offen: CI-Lauf (Swift 6 bei HealthKit), Test zu Widgets ohne Konto prüfen, `history:` der Detailseiten bei Vortagen, Fortschrittsanzeige History-Import, „Keine Messung“-Texte auf Karten, iPhone-Test des Schlafs.
 - Nachtrag: Widgets ohne Konto geprüft (kein Hub-Test betroffen, `publishWidgets` läuft in Tests nicht), `history:` der Detailseiten bis zum gewählten Tag gekürzt (kam parallel aus Today), Fortschritt des Historien-Imports (`hub.historyProgress`) in Einstellungen → Diagnose. Swift-6-Durchsicht ohne Fund; CI steht aus.
+
+## Stand 03.12. spät (Runde 3/3b, gestoppt bei 96 % des 5-h-Limits)
+- Fertig im Quelltext, nichts gebaut/getestet/committet: Runde 3 (Orb-Leiste weich, Werte-Liste, Info-Popover raus). Runde 3b Teil A: Kurzbefehle-Brücke = `Data/HealthImport.swift` (Parser, Merge, Store), `Data/HealthImportIntent.swift` (Aktion „Health-Daten übernehmen“), `DataHub` (bridge, importHealth, handleOpen, reloadBridge), `FormaApp` (onOpenURL, Notification), `Info.plist` (Schema `forma`), `Profile/HealthBridgeSetup.swift` + Link in `SettingsPages`, `FormaTests/HealthImportTests.swift`.
+- Offen: (B) Google-Pfad prüfen (OAuth, Keychain, Sleep-Fallback existieren schon in `GoogleHealthService`; Fehlertexte und „Schlaf kommt in Sleep an“ nicht verifiziert), Anzeigewege Health → Today → Sleep auf leere/falsche Werte prüfen, Share-Eingang (Extension) nicht gebaut, Kurzbefehl-Vorlage als Datei fehlt (nur Anleitung).
+- Risiken: Intent/`supportedModes`, `.onOpenURL`-Isolation und `bridge`-Init in `@Observable` nur per CI prüfbar; Kurzbefehl-Format nur am iPhone.
