@@ -49,7 +49,8 @@ enum OrbMood: Equatable, Sendable {
 struct AgeOrb: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    @State private var isVisible = false
+    /// Startet sichtbar: sonst zeichnet das erste Bild die ruhende Pose und springt dann in die Bewegung.
+    @State private var isVisible = true
     @State private var motion = OrbMotion()
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     let mood: OrbMood
@@ -61,16 +62,19 @@ struct AgeOrb: View {
         // Energiesparmodus: halbe Bildrate und keine Neigung (Sensor aus).
         TimelineView(.animation(minimumInterval: lowPower ? 1.0 / 15 : 1.0 / 30, paused: paused)) { tick in
             let tilt = tilting ? motion.offset(at: tick.date) : Tilt()
-            let time = paused ? 0 : tick.date.timeIntervalSinceReferenceDate
+            // Beim Pausieren bleibt die letzte Pose stehen; nur „Bewegung reduzieren“ zeigt die ruhige Grundpose.
+            // Früher sprang die Kugel beim Weg- und Zurückscrollen zwischen Bewegung und Grundpose.
+            let time = reduceMotion ? 0 : tick.date.timeIntervalSinceReferenceDate
             Canvas { context, size in
-                Self.draw(in: context, size: size, mood: mood, tilt: tilt, time: time, live: !paused)
+                Self.draw(in: context, size: size, mood: mood, tilt: tilt, time: time, live: !reduceMotion)
             }
         }
         .onChange(of: tilting, initial: true) { motion.setActive(tilting) }
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         }
-        .onScrollVisibilityChange(threshold: 0.15) { isVisible = $0 }
+        // Pausiert erst, wenn fast nichts mehr zu sehen ist (die Kugel ist dann längst ausgeblendet).
+        .onScrollVisibilityChange(threshold: 0.02) { isVisible = $0 }
         .accessibilityHidden(true)
     }
 
@@ -245,6 +249,29 @@ struct AgeOrb: View {
         glow.fill(disk, with: .radialGradient(
             Gradient(colors: [mood.rim.opacity(0.16), mood.rim.opacity(0)]),
             center: spot, startRadius: 0, endRadius: outer * 0.7))
+    }
+}
+
+/// Titel der Navigationsleiste: „Health“ blendet weich in die kleine Kugel mit Zahl über, sobald der große Kreis
+/// weggescrollt ist. Beide Ansichten bleiben immer da; nur Deckkraft, Größe und Schärfe ändern sich (kein Poppen).
+struct HealthAgeBarTitle: View {
+    let result: BodyAge.Result
+    let collapsed: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            Text("Health")
+                .font(.headline)
+                .opacity(collapsed ? 0 : 1)
+                .accessibilityHidden(collapsed)
+            HealthAgeMini(result: result)
+                .opacity(collapsed ? 1 : 0)
+                .scaleEffect(collapsed || reduceMotion ? 1 : 0.6)
+                .blur(radius: collapsed || reduceMotion ? 0 : 4)
+                .accessibilityHidden(!collapsed)
+        }
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.4), value: collapsed)
     }
 }
 

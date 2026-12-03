@@ -38,9 +38,35 @@ final class DataHub {
     /// Apple-Health-Werte als zweite Quelle. Sie füllen nur, was Google für einen Tag nicht liefert.
     private(set) var healthKitDays: [DayMetrics] = []
     @ObservationIgnored private let healthKit = HealthKitSource()
+    /// Apple-Health-Werte, die ein Kurzbefehl übergeben hat (Weg ohne HealthKit-Entitlement). Echte HealthKit-Werte
+    /// gehen vor; die Übergabe füllt, was HealthKit nicht liefert.
+    private(set) var bridge: HealthImportStore.Stored
+    @ObservationIgnored private let bridgeStore: HealthImportStore
+    private var appleDays: [DayMetrics] { HealthKitOverlay.fill(healthKitDays, with: bridge.days) }
     var longDays: [DayMetrics] {
-        HealthKitOverlay.fill(googleDays, with: isSample ? [] : healthKitDays, appleFirst: appleFirst)
+        HealthKitOverlay.fill(googleDays, with: isSample ? [] : appleDays, appleFirst: appleFirst)
     }
+
+    /// Nimmt Kurzbefehl-Zeilen an (Einrichtungsseite, Zwischenablage, `forma://`-Adresse).
+    @discardableResult
+    func importHealth(_ text: String) -> HealthImportStore.Outcome {
+        let outcome = bridgeStore.importText(text, calendar: calendar(), now: now())
+        if outcome.saved {
+            bridge = outcome.stored
+            publishWidgets()
+            freezeFinishedDays()
+        }
+        return outcome
+    }
+
+    /// Der Kurzbefehl läuft in einem eigenen Prozess oder im Hintergrund; beim Öffnen den Bestand neu lesen.
+    func reloadBridge() {
+        let loaded = bridgeStore.load()
+        guard loaded != bridge else { return }
+        bridge = loaded
+        publishWidgets()
+    }
+
 
     /// Apple Health wird nur gelesen, wenn du es in den Einstellungen verbunden hast.
     private(set) var appleHealthEnabled = UserDefaults.standard.bool(forKey: DataHub.appleEnabledKey)
@@ -70,14 +96,23 @@ final class DataHub {
         appleHealthEnabled = false
         UserDefaults.standard.set(false, forKey: Self.appleEnabledKey)
         healthKitDays = []
-        healthKitWeights = []
+        nativeWeights = []
         healthKitLastSync = nil
         healthKitIssue = nil
         publishWidgets()
     }
 
     /// Gewichtsreihe aus Apple Health (21 Tage), älteste zuerst. Leer, solange HealthKit nicht freigegeben ist.
-    private(set) var healthKitWeights: [WeightPoint] = []
+    private(set) var nativeWeights: [WeightPoint] = []
+    /// Gewichte aus Apple Health: HealthKit, ergänzt um die Werte des Kurzbefehls (HealthKit gewinnt je Tag).
+    var healthKitWeights: [WeightPoint] {
+        let calendar = calendar()
+        var byDay = Dictionary(bridge.weights.map { (calendar.startOfDay(for: $0.date), WeightPoint(date: $0.date, kg: $0.kg)) },
+                               uniquingKeysWith: { _, last in last })
+        for point in nativeWeights { byDay[calendar.startOfDay(for: point.date)] = point }
+        let cutoff = calendar.startOfDay(for: now()).adding(days: -21)
+        return byDay.values.filter { $0.date >= cutoff }.sorted { $0.date < $1.date }
+    }
 
     /// Eingefrorene Scores abgeschlossener Tage für die Rückschau in Today.
     private(set) var daySnapshots: [String: DaySnapshot]
@@ -129,7 +164,7 @@ final class DataHub {
     func refreshHealthKit() async {
         guard !isSample, !isUITest, appleHealthEnabled else { return }
         let loaded = await healthKit.load(days: 60, calendar: calendar(), now: now())
-        healthKitWeights = await healthKit.weights(days: 21, now: now())
+        nativeWeights = await healthKit.weights(days: 21, now: now())
         healthKitIssue = healthKit.issue
         if healthKit.issue == nil { healthKitLastSync = now() }
         guard loaded != healthKitDays else { return }
@@ -231,6 +266,10 @@ final class DataHub {
         self.isUITest = isUITest
         self.manageSystemState = manageSystemState
         self.notify = notify
+        // Nur die echte App liest und schreibt den Kurzbefehl-Bestand; Tests bleiben ohne Datei.
+        let store: HealthImportStore = manageSystemState ? .standard : HealthImportStore(url: nil)
+        bridgeStore = store
+        bridge = store.load()
         daySnapshots = [:]
         if !isUITest {
             let loaded = DaySnapshotStore.standard.load()
@@ -585,7 +624,7 @@ final class DataHub {
 
     /// Widgets bekommen Daten, sobald es welche gibt: Google-Konto, Apple Health oder der gespeicherte Verlauf.
     private var hasWidgetData: Bool {
-        !isSample && (accountID != nil || !healthKitDays.isEmpty || !storedDays.isEmpty)
+        !isSample && (accountID != nil || !healthKitDays.isEmpty || !bridge.days.isEmpty || !storedDays.isEmpty)
     }
 
     private func publishWidgets(invalidateTimeline: Bool = false) {
@@ -794,6 +833,7 @@ final class DataHub {
     }
 
     func refreshOnOpen() async {
+        reloadBridge()
         // Nicht bei jedem Vordergrundwechsel 60 Tage neu lesen: höchstens alle 5 Minuten.
         if healthKitLastSync.map({ now().timeIntervalSince($0) > 300 }) ?? true {
             Task { await refreshHealthKit() }

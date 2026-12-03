@@ -57,6 +57,11 @@ struct HealthMonitor: View {
         VStack(alignment: .leading, spacing: Space.s2) {
             if editing { TileLayoutToggle(layout: $layout) }
             HealthVitalGrid(readings: items, layout: layout)
+            // Eine Zeile statt Erklärbox: die Bereiche sind Schätzungen aus deinen eigenen Werten.
+            Text("Schätzung, keine Diagnose.")
+                .font(.formaMicro)
+                .foregroundStyle(Theme.textTertiary)
+                .padding(.horizontal, Space.s1)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Health Monitor")
@@ -77,12 +82,11 @@ private struct HealthVitalGrid: View {
 
     var body: some View {
         if layout == .columns {
-            // Balken: sechs einzelne Kapseln in einer Reihe, ab Bedienungshilfe-Schrift 3 × 2.
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.s2),
-                                     count: typeSize.isAccessibilitySize ? 3 : 6),
-                      spacing: Space.s2) {
+            // Ruhige Liste in einer Karte: Name links, Wert rechts, ein Punkt zeigt den Bereich. Kein Balken, kein Schacht.
+            DashboardCard {
                 ForEach(Array(readings.enumerated()), id: \.element.id) { index, reading in
-                    link(reading) { VitalPill(reading: reading, order: index) }
+                    if index > 0 { RowDivider() }
+                    link(reading, plain: true) { VitalRow(reading: reading) }
                 }
             }
         } else {
@@ -95,14 +99,18 @@ private struct HealthVitalGrid: View {
     }
 
     @ViewBuilder
-    private func link<Label: View>(_ reading: MonitorReading, @ViewBuilder label: () -> Label) -> some View {
+    private func link<Label: View>(_ reading: MonitorReading, plain: Bool = false,
+                                   @ViewBuilder label: () -> Label) -> some View {
         if let metric = MetricKind(rawValue: reading.id) {
-            NavigationLink {
-                MetricDetailView(kind: metric)
-            } label: {
-                label()
+            Group {
+                if plain {
+                    NavigationLink { MetricDetailView(kind: metric) } label: { label() }
+                        .buttonStyle(.plain)
+                } else {
+                    NavigationLink { MetricDetailView(kind: metric) } label: { label() }
+                        .buttonStyle(.formaCard)
+                }
             }
-            .buttonStyle(.formaCard)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(reading.title)
             .accessibilityValue(reading.spokenValue)
@@ -139,14 +147,49 @@ private struct HealthVitalGrid: View {
     }
 }
 
-private struct VitalPill: View {
+/// Eine Zeile der ruhigen Liste: Symbol und Name, Wert mit Einheit, ein Punkt für den persönlichen Bereich
+/// (grün = im Bereich, warm = außerhalb, blass = ohne Vergleich).
+private struct VitalRow: View {
     let reading: MonitorReading
-    var order = 0
+
+    private var dot: Color {
+        switch reading.inRange {
+        case true?: Theme.younger
+        case false?: Theme.strain
+        case nil: Theme.textQuaternary
+        }
+    }
 
     var body: some View {
-        VitalCapsule(value: reading.valueText, unit: reading.unitText, icon: reading.icon,
-                     scale: reading.scaleValue, tint: Theme.strain,
-                     order: order)
+        HStack(spacing: Space.s3) {
+            Image(systemName: reading.icon)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.textTertiary)
+                .frame(width: 22)
+            Text(reading.shortTitle)
+                .font(.formaRowTitle)
+                .foregroundStyle(Theme.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: Space.s2)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(reading.valueText)
+                    .font(.formaValue.monospacedDigit())
+                    .foregroundStyle(Theme.textPrimary)
+                if !reading.unitText.isEmpty {
+                    Text(reading.unitText)
+                        .font(.formaCaption)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .lineLimit(1)
+            Circle()
+                .fill(dot)
+                .frame(width: 8, height: 8)
+        }
+        .padding(.horizontal, Space.s4)
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
     }
 }
 
@@ -390,7 +433,6 @@ extension MonitorReading {
 private struct HealthMonitorDetail: View {
     let readings: [MonitorReading]
     let markedNight: Bool
-    @State private var showInfo = false
 
     var body: some View {
         InsightPage(title: "Health Monitor") {
@@ -401,20 +443,6 @@ private struct HealthMonitorDetail: View {
                     .accessibilityIdentifier("health.monitor.outliers")
             }
             HealthVitalGrid(readings: readings)
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showInfo = true } label: { Image(systemName: "info.circle") }
-                    .accessibilityLabel("Wie der Bereich entsteht")
-                    .popover(isPresented: $showInfo) {
-                        Text("Der persönliche Bereich nutzt mindestens sieben gemessene Nächte der letzten 30 Tage.")
-                            .font(.formaBody)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: 280)
-                            .padding(Space.s4)
-                            .presentationCompactAdaptation(.popover)
-                    }
-            }
         }
     }
 }

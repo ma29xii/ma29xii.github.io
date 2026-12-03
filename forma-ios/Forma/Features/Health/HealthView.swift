@@ -27,10 +27,12 @@ struct HealthView: View {
     @Query(sort: \WorkoutSession.start, order: .reverse) private var sessions: [WorkoutSession]
     @State private var editingTiles = false
     @State private var collapsed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var zoom
 
     var body: some View {
         let age = bodyAgeOutcome(hub: hub, sessions: sessions)
+        let calm = reduceMotion
         let today = Date.now.startOfDay
         let day = hub.days.last.flatMap { $0.date == today ? $0 : nil } ?? DayMetrics(date: today)
         let snapshot = DashboardDay(day: day, history: hub.dashboardHistory(recent: hub.days))
@@ -46,16 +48,23 @@ struct HealthView: View {
                                 BodyAgeDetailView(outcome: age, trend: bodyAgeTrend(hub: hub, sessions: sessions))
                                     .navigationTransition(.zoom(sourceID: "health.age", in: zoom))
                             } label: {
-                                HealthAgeHero(outcome: age)
+                                // Der Orb atmet im Takt des echten Ruhepulses (still bei „Bewegung reduzieren“).
+                                if let bpm = hub.longDays.last(where: { $0.restingHR != nil })?.restingHR {
+                                    HealthAgeHero(outcome: age).livePulse(bpm: bpm)
+                                } else {
+                                    HealthAgeHero(outcome: age)
+                                }
                             }
                             .buttonStyle(.plain)
                             .matchedTransitionSource(id: "health.age", in: zoom)
                             .accessibilityIdentifier("health.age")
                             // Kopf-Kollaps: Der Kreis schrumpft und blendet aus, sobald er nach oben wegläuft.
+                            // Weg und Leisten-Kugel laufen ineinander: Der Kreis ist weg, wenn die kleine Kugel erscheint.
                             .scrollTransition(axis: .vertical) { content, phase in
-                                content
-                                    .scaleEffect(1 + 0.3 * min(0, phase.value))
-                                    .opacity(1 + 0.8 * min(0, phase.value))
+                                let away = min(0, phase.value)
+                                return content
+                                    .scaleEffect(calm ? 1 : 1 + 0.25 * away)
+                                    .opacity(max(0, 1 + 1.4 * away))
                             }
                             if let account = bodyAgeAccount(hub: hub, sessions: sessions) {
                                 YearsAccountLine(account: account)
@@ -75,6 +84,8 @@ struct HealthView: View {
                     }
 
                     JournalCard()
+
+                    HealthInsightsSection()
                 }
                 .padding(.horizontal, Space.page)
                 .padding(.vertical, Space.s4)
@@ -87,12 +98,12 @@ struct HealthView: View {
                 collapsed = new
             }
             .toolbar {
-                if collapsed, case .ready(let result) = age {
-                    ToolbarItem(placement: .principal) { HealthAgeMini(result: result) }
+                // Immer vorhanden und nur ein- und ausgeblendet: ein bedingtes Einfügen ließ die Kugel aufpoppen.
+                if case .ready(let result) = age {
+                    ToolbarItem(placement: .principal) { HealthAgeBarTitle(result: result, collapsed: collapsed) }
                 }
                 ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
             }
-            .animation(FormaMotion.flow, value: collapsed)
             .navigationDestination(for: MetricKind.self) { MetricDetailView(kind: $0) }
         }
     }
