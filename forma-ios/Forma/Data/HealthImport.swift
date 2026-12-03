@@ -69,7 +69,7 @@ enum HealthImport {
             text = comma > dot ? text.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
                                : text.replacingOccurrences(of: ",", with: "")
         } else if wholeNumber, text.filter({ $0 == "," || $0 == "." }).count >= 1,
-                  text.split(whereSeparator: { $0 == "," || $0 == "." }).dropFirst().allSatisfy({ $0.count == 3 }) {
+                  text.components(separatedBy: CharacterSet(charactersIn: ",.")).filter({ !$0.isEmpty }).dropFirst().allSatisfy({ $0.count == 3 }) {
             text = text.filter { $0 != "," && $0 != "." }
         } else {
             text = text.replacingOccurrences(of: ",", with: ".")

@@ -54,7 +54,8 @@ final class BreathNudgeDelegate: NSObject, UNUserNotificationCenterDelegate, @un
     static let shared = BreathNudgeDelegate()
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        if await MainActor.run(body: { FoodShoppingReminder.handle(response) }) { return }
+        let category = response.notification.request.content.categoryIdentifier
+        if await MainActor.run(body: { FoodShoppingReminder.handle(categoryIdentifier: category) }) { return }
         guard response.notification.request.content.categoryIdentifier == BreathNudge.category,
               response.actionIdentifier == BreathNudge.action || response.actionIdentifier == UNNotificationDefaultActionIdentifier
         else { return }

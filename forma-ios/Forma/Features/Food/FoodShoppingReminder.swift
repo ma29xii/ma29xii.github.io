@@ -47,8 +47,8 @@ enum FoodShoppingReminder {
     /// Für den Mitteilungs-Delegate: gehört der Tipp zu dieser Erinnerung? Dann öffnet er die Liste.
     @MainActor
     @discardableResult
-    static func handle(_ response: UNNotificationResponse) -> Bool {
-        guard response.notification.request.content.categoryIdentifier == category else { return false }
+    static func handle(categoryIdentifier: String) -> Bool {
+        guard categoryIdentifier == category else { return false }
         FoodShoppingRoute.shared.request()
         return true
     }
