@@ -1,0 +1,147 @@
+import XCTest
+@testable import Forma
+
+final class MorgenReglerTests: XCTestCase {
+    private let basis = ReglerFaktoren(schlafStunden: 7.5, belastung: 30, drinks: 0, spaetKoffein: false)
+
+    /// Erzeugt Lernpaare mit bekannter Wahrheit: 5 Punkte pro Stunde Schlaf, −6 pro Drink.
+    private func paare(_ n: Int) -> [ReglerLernpaar] {
+        (0..<n).map { i in
+            let f = ReglerFaktoren(schlafStunden: 6 + Double(i % 4), belastung: Double((i * 7) % 60),
+                                   drinks: Double(i % 3), spaetKoffein: i % 5 == 0)
+            let y = 40 + 5 * (f.schlafStunden - 6) - 6 * f.drinks - 0.5 * (f.belastung / 10)
+            return ReglerLernpaar(tag: Date(timeIntervalSince1970: Double(i) * 86_400), faktoren: f, erholung: y)
+        }
+    }
+
+    func testNoDataUsesPriorsAndSaysSo() {
+        let m = ReglerModell.lerne([])
+        XCTAssertEqual(m.gewichte, ReglerModell.vorwissen)
+        XCTAssertEqual(m.anzahl, 0)
+        XCTAssertTrue(m.istSchaetzung)
+        XCTAssertEqual(m.eigenerAnteil, 0)
+    }
+
+    func testLearnsOwnWeightsWithEnoughData() {
+        let m = ReglerModell.lerne(paare(60))
+        XCTAssertGreaterThan(m.gewichte[0], 4.0)           // Schlaf: Richtung eigene 5, nicht Vorwissen 3,5
+        XCTAssertLessThan(m.gewichte[2], -5.0)             // Alkohol: Richtung −6
+        XCTAssertFalse(m.istSchaetzung)
+        XCTAssertGreaterThan(m.eigenerAnteil, 0.8)
+    }
+
+    func testFewDaysStayCloseToPriors() {
+        // Nur Schlaf variiert (6, 7, 8 h), eigene Wahrheit 5 Punkte/h: Ergebnis liegt zwischen Vorwissen und Wahrheit.
+        let p = (0..<3).map { i -> ReglerLernpaar in
+            var f = basis; f.schlafStunden = 6 + Double(i)
+            return ReglerLernpaar(tag: Date(timeIntervalSince1970: Double(i) * 86_400), faktoren: f, erholung: 40 + 5 * Double(i))
+        }
+        let m = ReglerModell.lerne(p)
+        XCTAssertEqual(m.gewichte[0], 3.8, accuracy: 0.01)
+        XCTAssertEqual(m.gewichte[2], ReglerModell.vorwissen[2], accuracy: 1e-9)
+        XCTAssertTrue(m.istSchaetzung)
+    }
+
+    func testNonFiniteReturnsAreIgnored() {
+        var p = paare(20)
+        p.append(ReglerLernpaar(tag: .now, faktoren: basis, erholung: .nan))
+        XCTAssertEqual(ReglerModell.lerne(p).anzahl, 20)
+        XCTAssertTrue(ReglerModell.lerne(p).gewichte.allSatisfy(\.isFinite))
+    }
+
+    func testMoreSleepAndLessAlcoholRaisePrediction() {
+        let m = ReglerModell.lerne(paare(40))
+        var besser = basis; besser.schlafStunden = 9
+        var schlechter = basis; schlechter.drinks = 3
+        XCTAssertGreaterThan(m.prognose(besser).wert, m.prognose(basis).wert)
+        XCTAssertLessThan(m.prognose(schlechter).wert, m.prognose(basis).wert)
+    }
+
+    func testPredictionIsClampedAndRangeOrdered() {
+        let m = ReglerModell.leer
+        var extrem = basis; extrem.schlafStunden = 1000; extrem.drinks = 500; extrem.belastung = .infinity
+        let p = m.prognose(extrem)
+        XCTAssertTrue((1...99).contains(p.wert))
+        XCTAssertLessThanOrEqual(p.von, p.wert)
+        XCTAssertGreaterThanOrEqual(p.bis, p.wert)
+    }
+
+    func testLeversSortedAndOnlyUseful() {
+        let m = ReglerModell.leer
+        let f = ReglerFaktoren(schlafStunden: 6, belastung: 70, drinks: 2, spaetKoffein: true)
+        let h = m.hebel(f)
+        XCTAssertEqual(Set(h.map(\.art)), [.schlaf, .belastung, .alkohol, .koffein])
+        XCTAssertEqual(h.map(\.gewinn), h.map(\.gewinn).sorted(by: >))
+        XCTAssertTrue(h.allSatisfy { $0.gewinn >= 0.5 })
+        // Nichts zu holen: kein Hebel.
+        let ruhig = ReglerFaktoren(schlafStunden: 10, belastung: 0, drinks: 0, spaetKoffein: false)
+        XCTAssertTrue(m.hebel(ruhig).isEmpty)
+    }
+
+    func testGoalSolverReachesOrReportsLimit() {
+        let m = ReglerModell.leer
+        let schlecht = ReglerFaktoren(schlafStunden: 5.5, belastung: 80, drinks: 3, spaetKoffein: true)
+        let start = m.prognose(schlecht).wert
+        let z = m.ziel(start + 8, von: schlecht)
+        XCTAssertTrue(z.erreicht)
+        XCTAssertFalse(z.schritte.isEmpty)
+        XCTAssertGreaterThanOrEqual(z.ergebnis.wert, start + 8)
+        let unmoeglich = m.ziel(200, von: schlecht)
+        XCTAssertFalse(unmoeglich.erreicht)
+        XCTAssertLessThanOrEqual(unmoeglich.schritte.count, 24)
+    }
+
+    func testGoalAlreadyMetNeedsNoSteps() {
+        let m = ReglerModell.leer
+        XCTAssertTrue(m.ziel(1, von: basis).schritte.isEmpty)
+        XCTAssertTrue(m.ziel(1, von: basis).erreicht)
+    }
+
+    func testSolverHandlesSingularMatrix() {
+        XCTAssertNil(ReglerModell.loese([[0, 0], [0, 0]], [1, 1]))
+        let x = ReglerModell.loese([[2, 0], [0, 4]], [2, 8])
+        XCTAssertEqual(x?[0] ?? 0, 1, accuracy: 1e-9)
+        XCTAssertEqual(x?[1] ?? 0, 2, accuracy: 1e-9)
+    }
+
+    func testStrainBandMatchesScoreEngineTarget() {
+        for r in [10, 40, 80] {
+            XCTAssertEqual(ReglerModell.belastungsbereich(erholung: r), ScoreEngine.target(recovery: r))
+        }
+    }
+
+    // MARK: Treffer-Konto
+
+    private func konto() -> ReglerTrefferKonto {
+        let d = UserDefaults(suiteName: "MorgenReglerTests-\(UUID().uuidString)")!
+        return ReglerTrefferKonto(defaults: d, key: "k")
+    }
+
+    func testAccountStoresMatchesAndAverages() {
+        let k = konto()
+        let cal = Calendar.forma
+        let start = cal.startOfDay(for: Date(timeIntervalSince1970: 1_800_000_000))
+        var echt: [Date: Double] = [:]
+        for i in 0..<4 {
+            let tag = start.adding(days: i)
+            k.speichere(prognose: 70, fuer: tag)
+            echt[tag] = 60 + Double(i) * 5   // Abweichungen 10, 5, 0, 5
+        }
+        XCTAssertNil(ReglerTrefferKonto.mittlereAbweichung(k.laden()), "ohne echte Werte keine Quote")
+        let liste = k.gleicheAb(echt: echt)
+        let r = ReglerTrefferKonto.mittlereAbweichung(liste)
+        XCTAssertEqual(r?.anzahl, 4)
+        XCTAssertEqual(r?.punkte ?? 0, 5, accuracy: 1e-9)
+    }
+
+    func testAccountOverwritesSameDayAndNeedsThreeChecks() {
+        let k = konto()
+        let tag = Calendar.forma.startOfDay(for: Date(timeIntervalSince1970: 1_800_000_000))
+        k.speichere(prognose: 50, fuer: tag)
+        k.speichere(prognose: 72, fuer: tag)
+        XCTAssertEqual(k.laden().count, 1)
+        XCTAssertEqual(k.laden().first?.prognose, 72)
+        let liste = k.gleicheAb(echt: [tag: 70])
+        XCTAssertNil(ReglerTrefferKonto.mittlereAbweichung(liste), "unter 3 Prüfungen keine Quote")
+    }
+}
