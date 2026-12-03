@@ -5,7 +5,6 @@ struct SleepComfortSection: View {
     let window: SleepPlanner.Window?
     let need: SleepPlanner.Need
     let age: Double?
-    @State private var showsExplanation = false
 
     private func clock(_ date: Date) -> String { date.formatted(.dateTime.hour().minute().locale(.german)) }
 
@@ -33,15 +32,6 @@ struct SleepComfortSection: View {
                 }
                 Text("Dein Bedarf: \(Format.duration(need.duration)) · Richtwert für dein Alter \(SleepRequirement.rangeText(age: age))")
                     .font(.formaCaption).foregroundStyle(Theme.textSecondary)
-                DisclosureGroup("Wie wird das berechnet?", isExpanded: $showsExplanation) {
-                    VStack(alignment: .leading, spacing: Space.s2) {
-                        Text(SleepRequirement.explanation)
-                        Text(SleepRequirement.comfortExplanation)
-                    }
-                    .font(.formaCaption).foregroundStyle(Theme.textSecondary).padding(.top, Space.s1)
-                }
-                .font(.formaCaptionStrong)
-                .frame(minHeight: 44)
             }
             .padding(Space.card)
             .frame(maxWidth: .infinity, alignment: .leading)

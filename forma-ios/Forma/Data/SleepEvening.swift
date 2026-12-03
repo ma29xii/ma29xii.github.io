@@ -51,6 +51,6 @@ struct SleepEvening: Equatable, Sendable {
         return SleepEvening(caffeine: caffeineLine, alcohol: alcoholLine)
     }
 
-    static let explanation = Caffeine.explanation + " " + Alcohol.explanation
-        + " Dass zwischen letztem Alkohol und Schlaf mindestens drei Stunden liegen sollten, ist eine Annahme der App und nicht an Daten geprüft."
+    // Quellen: Koffein siehe `Caffeine.explanation`, Alkohol siehe `Alcohol.explanation`. Dass zwischen letztem Alkohol
+    // und Schlaf mindestens drei Stunden liegen sollten (`alcoholLeadHours`), ist eine Annahme der App, nicht an Daten geprüft.
 }

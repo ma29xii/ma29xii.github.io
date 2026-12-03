@@ -39,5 +39,5 @@ enum AlcoholEffect {
         return Result(restingHRDelta: hr, hrvChange: hrv, alcoholNights: withAlcohol.count, otherNights: without.count)
     }
 
-    static let explanation = Alcohol.explanation + " Verglichen werden deine Nächte nach einem Tag mit Alkohol gegen die übrigen Nächte. Mindestens 3 Alkoholnächte und 7 andere sind nötig."
+    // Methode: Nächte nach einem Tag mit Alkohol gegen die übrigen Nächte; mindestens 3 Alkoholnächte und 7 andere. Quellen: `Alcohol.explanation`.
 }

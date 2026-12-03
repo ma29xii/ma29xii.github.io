@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UserNotifications
 import UIKit
@@ -150,7 +151,7 @@ struct SettingsSourcesPage: View {
         .accessibilityIdentifier("profile.applehealth.status")
         switch status {
         case .unavailable:
-            Text("In diesem Build nicht freigeschaltet (kostenlose Apple-ID). Anleitung: reviews/healthkit-sideload.md im Projekt.")
+            Text("Direkter Zugriff ist in diesem Build nicht freigeschaltet (kostenlose Apple-ID). Über einen Kurzbefehl geht es trotzdem.")
                 .font(.formaCaption).foregroundStyle(Theme.textSecondary)
                 .accessibilityIdentifier("profile.applehealth.unavailable")
         case .disconnected:
@@ -171,6 +172,14 @@ struct SettingsSourcesPage: View {
             }
             Button("Apple Health trennen", role: .destructive) { hub.disconnectAppleHealth() }
         }
+        // Weg ohne Entitlement: ein täglicher Kurzbefehl übergibt die Werte.
+        NavigationLink {
+            HealthBridgeSetup()
+        } label: {
+            Label(hub.bridge.lastImport == nil ? "Per Kurzbefehl einrichten" : "Kurzbefehl-Übergabe", systemImage: "arrow.triangle.branch")
+        }
+        .frame(minHeight: 44)
+        .accessibilityIdentifier("profile.applehealth.bridge")
     }
 
     private func appleTitle(_ status: DataHub.AppleHealthStatus) -> String {
@@ -313,6 +322,16 @@ struct SettingsCoachPage: View {
     @State private var showsKey = false
     @State private var showsHevy = false
 
+    @State private var voice: (name: String?, hint: String?) = (nil, nil)
+    @State private var confirmsForget = false
+
+    /// Gewählte Coach-Stimme und, falls keine gute deutsche Männerstimme da ist, der Hinweis zum Laden (einmal beim Öffnen).
+    private static func loadVoice() -> (name: String?, hint: String?) {
+        let candidates = AVSpeechSynthesisVoice.speechVoices().map(CoachVoice.candidate)
+        let chosen = CoachVoice.pick(from: candidates, preferred: UserDefaults.standard.string(forKey: CoachVoice.overrideKey))
+        return (chosen?.name, CoachVoice.upgradeHint(candidates: candidates))
+    }
+
     var body: some View {
         Form {
             Section {
@@ -325,6 +344,27 @@ struct SettingsCoachPage: View {
                 }
                 .accessibilityIdentifier("settings.coach.hevy")
                 .id(SettingsID.hevy)
+            }
+            .listRowBackground(Theme.card)
+
+            Section {
+                SettingsRow(title: "Stimme", systemImage: "waveform", detail: voice.name ?? "Systemstimme")
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("settings.coach.voice")
+                if let hint = voice.hint {
+                    Text(hint).font(.formaCaption).foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .listRowBackground(Theme.card)
+
+            Section {
+                Button(role: .destructive) { confirmsForget = true } label: {
+                    SettingsRow(title: "Coach-Gedächtnis zurücksetzen", systemImage: "arrow.counterclockwise")
+                }
+                .accessibilityIdentifier("settings.coach.forget")
+            } footer: {
+                // shortcut: Text muss zur Coach-Anfrage passen (CoachChat), bei Änderung dort mitziehen.
+                Text("An den KI-Anbieter gehen deine Frage, die Tageswerte, die der Coach dafür braucht (zum Beispiel Schlaf, Puls, Training), und dein persönlicher Kontext: Profil, Ziele, Trends, letzte Trainings, gemerkte Sätze und Gewohnheiten. Mit Beispieldaten geht nichts hinaus.")
             }
             .listRowBackground(Theme.card)
 
@@ -352,6 +392,12 @@ struct SettingsCoachPage: View {
             .listRowBackground(Theme.card)
         }
         .formaScreen()
+        .task { voice = Self.loadVoice() }
+        .confirmationDialog("Coach-Gedächtnis zurücksetzen?", isPresented: $confirmsForget, titleVisibility: .visible) {
+            Button("Zurücksetzen", role: .destructive) { CoachLearning.forget() }
+        } message: {
+            Text("Der Coach vergisst deine gelernten Gewohnheiten und alle gemerkten Sätze. Das lässt sich nicht rückgängig machen.")
+        }
         .navigationDestination(isPresented: $showsKey) { CoachKeyView() }
         .navigationDestination(isPresented: $showsHevy) { HevyConnectView() }
         .navigationTitle(SettingsSection.coach.title)

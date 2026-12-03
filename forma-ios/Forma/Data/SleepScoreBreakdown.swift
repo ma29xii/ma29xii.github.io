@@ -40,13 +40,8 @@ struct SleepScoreBreakdown: Equatable, Sendable {
         return SleepScoreBreakdown(duration: duration, efficiency: efficiency, restorative: restorative)
     }
 
-    /// Text für „Wie wird das berechnet?“.
-    static let explanation = """
-    Dauer: geschlafene Zeit gegen deinen Schlafbedarf (60 Punkte). Nickerchen des Tages ab 10 Minuten zählen zur Hälfte dazu (höchstens 45 Minuten). \
-    Effizienz: Anteil der Zeit im Bett, in der du schläfst; ab 75 % gibt es Punkte, ab 95 % alle 20. \
-    Tief und REM: Anteil dieser Phasen am Schlaf; ab 25 % gibt es Punkte, ab 45 % alle 20. \
-    Fehlen die Schlafphasen, zählen Dauer und Effizienz allein. \
-    Richtwerte aus der Schlafforschung: Erwachsene brauchen meist 7 bis 9 Stunden (Hirshkowitz et al. 2015, Sleep Health 1:40–43), \
-    gesunde Schlafeffizienz liegt über 85 % (Ohayon et al. 2017, Sleep Health 3:6–19). Wellness-Wert, keine Diagnose.
-    """
+    // Methode: Dauer 60 Punkte (Schlaf + Nickerchen-Gutschrift gegen Bedarf), Effizienz 20 (75 % → 0, 95 % → 20),
+    // Tief und REM 20 (25 % → 0, 45 % → 20); ohne Phasen zählen Dauer und Effizienz allein.
+    // Quellen für die Richtwerte: Hirshkowitz et al. 2015, Sleep Health 1:40–43 (7 bis 9 h); Ohayon et al. 2017, Sleep Health 3:6–19
+    // (Effizienz über 85 %). Wellness-Wert, keine Diagnose.
 }
