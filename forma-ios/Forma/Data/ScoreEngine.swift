@@ -94,10 +94,25 @@ enum ScoreEngine {
     static let sleepDebtWindowDays = 14
     static let sleepDebtHalfLifeDays = 7.0
     static let sleepDebtSurplusWeight = 0.5
-    static let sleepDebtMinimumNights = 10
+    /// Ab 5 gemessenen Nächten gibt es einen Wert; bis 9 Nächte gilt er als grobe Schätzung (`sleepDebtIsRough`).
+    static let sleepDebtMinimumNights = 5
+    static let sleepDebtReliableNights = 10
     static let sleepDebtCap: TimeInterval = 10 * 3600
 
-    static func sleepDebt(history: [DayMetrics], base: TimeInterval = 7.75 * 3600,
+    /// Bedarf für die Schuld: Mitte des Altersbereichs (`SleepRequirement`, NSF/AASM), wenn das Geburtsjahr bekannt ist,
+    /// sonst die bisherigen 7,75 h. Geburtsjahr wie in `DataHub.person` aus `forma.birthYear`.
+    static func sleepDebtBase(defaults: UserDefaults = .standard, now: Date = .now) -> TimeInterval {
+        let year = defaults.integer(forKey: "forma.birthYear")
+        let current = Calendar.forma.component(.year, from: now)
+        guard (1900...current).contains(year) else { return 7.75 * 3600 }
+        return SleepRequirement.baseNeed(age: Double(current - year))
+    }
+
+    static func sleepDebtIsRough(_ history: [DayMetrics]) -> Bool {
+        sleepNights(history, days: sleepDebtWindowDays).count < sleepDebtReliableNights
+    }
+
+    static func sleepDebt(history: [DayMetrics], base: TimeInterval = sleepDebtBase(),
                           minimumNights: Int = sleepDebtMinimumNights) -> TimeInterval {
         let nights = sleepNights(history, days: sleepDebtWindowDays)
         guard nights.count >= minimumNights, base.isFinite, base > 0 else { return 0 }
@@ -139,7 +154,7 @@ enum ScoreEngine {
         sleepNights(history, days: 7).count >= 4
     }
 
-    /// Genug Nächte für eine Schlafschuld-Schätzung (10 von 14).
+    /// Genug Nächte für eine Schlafschuld-Schätzung (5 von 14).
     static func hasSleepDebtBasis(_ history: [DayMetrics]) -> Bool {
         sleepNights(history, days: sleepDebtWindowDays).count >= sleepDebtMinimumNights
     }

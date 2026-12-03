@@ -8,16 +8,18 @@ struct DashboardDay: Sendable {
     let recovery: Int?
     let strain: Int?
 
-    init(day: DayMetrics, history: [DayMetrics]) {
+    /// `frozen`: die beim Abschluss des Tages gespeicherten Scores. Sie gehen vor, damit die Rückschau stabil bleibt.
+    init(day: DayMetrics, history: [DayMetrics], frozen: DaySnapshot? = nil) {
         self.day = day
         let previous = day.date.adding(days: -30)
         let prior = history.filter { $0.date >= previous && $0.date < day.date }
         self.history = prior
-        sleepScore = Self.sleepScore(day, history: prior)
+        let sleepScore = frozen?.sleepScore ?? Self.sleepScore(day, history: prior)
+        self.sleepScore = sleepScore
         let hasHeartBasis = (day.hrv != nil && ScoreEngine.baseline(for: \.hrv, today: day, history: prior) != nil)
             || (day.restingHR != nil && ScoreEngine.baseline(for: \.restingHR, today: day, history: prior) != nil)
-        recovery = hasHeartBasis ? ScoreEngine.recovery(today: day, history: prior, sleepScore: sleepScore ?? 0) : nil
-        strain = day.activeEnergy != nil || !day.workouts.isEmpty ? ScoreEngine.strain(day) : nil
+        recovery = frozen?.recovery ?? (hasHeartBasis ? ScoreEngine.recovery(today: day, history: prior, sleepScore: sleepScore ?? 0) : nil)
+        strain = frozen?.strain ?? (day.activeEnergy != nil || !day.workouts.isEmpty ? ScoreEngine.strain(day) : nil)
     }
 
     /// Schlafschuld inklusive der Nacht von heute (`history` enthält nur frühere Tage).

@@ -166,7 +166,7 @@ struct BodySignalsDetail: View {
                 if let reading {
                     let sd = reading.baseline.sd
                     let mean = reading.baseline.mean
-                    MetricScale(value: reading.value, tint: reading.isFlagged ? level.tint : Theme.younger,
+                    MetricScale(value: reading.value, tint: Theme.strain,
                                 domain: (mean - 3 * sd)...(mean + 3 * sd), target: reading.range)
                         .frame(height: 28)
                         .accessibilityHidden(true)
@@ -272,11 +272,12 @@ struct SleepDebtTile: View {
         } label: {
             DashboardCard {
                 VStack(alignment: .leading, spacing: Space.s3) {
-                    SmartTileHeader(title: "Schlafschuld · Schätzung", icon: "bed.double")
+                    SmartTileHeader(title: info?.isRough == true ? "Schlafschuld · grobe Schätzung" : "Schlafschuld · Schätzung",
+                                    icon: "bed.double")
                     if let info {
                         let text = Self.debtText(info.debt)
                         Text(text).font(.formaDisplay).foregroundStyle(Theme.textPrimary)
-                        MetricScale(value: info.debt, tint: info.debt >= 3600 ? Theme.older : Theme.sleep,
+                        MetricScale(value: info.debt, tint: Theme.strain,
                                     domain: 0...(3 * 3600))
                             .frame(height: 12)
                             .accessibilityHidden(true)

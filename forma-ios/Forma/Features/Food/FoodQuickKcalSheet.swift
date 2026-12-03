@@ -69,7 +69,7 @@ struct FoodQuickKcalSheet: View {
     }
 
     /// Eine „Portion“ mit nur Energie; alle anderen Nährwerte bleiben unbekannt (Summen zeigen dann „≥“).
-    static func entry(kcal: Double, name: String, meal: FoodMeal, date: Date) -> FoodEntry? {
+    nonisolated static func entry(kcal: Double, name: String, meal: FoodMeal, date: Date) -> FoodEntry? {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let product = FoodProduct(code: "quick-" + UUID().uuidString, name: title.isEmpty ? "Schnell-Kalorien" : title,
                                   brand: nil, base: .grams, servingSize: nil, per100: FoodNutrients(),

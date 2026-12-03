@@ -52,6 +52,18 @@ final class DataHub {
         daySnapshots[DaySnapshotStore.key(day, calendar: calendar())]
     }
 
+    /// Tagesansicht für Today und die Detailseiten. Heute rechnet live; ein Vortag nimmt seine Werte aus dem Verlauf
+    /// und die eingefrorenen Scores aus `snapshot(on:)`.
+    func dashboardDay(on date: Date, today: Date) -> DashboardDay {
+        if date >= today {
+            let recent = days
+            return DashboardDay(day: recent.last { $0.date == today } ?? DayMetrics(date: today), history: recent)
+        }
+        let all = imageDays
+        let day = HubDayImages(days: all, calendar: calendar()).metrics(on: date) ?? DayMetrics(date: date)
+        return DashboardDay(day: day, history: all, frozen: snapshot(on: date))
+    }
+
     private func freezeFinishedDays() {
         guard !isSample, !isUITest else { return }
         let calendar = calendar()
@@ -70,8 +82,10 @@ final class DataHub {
         guard !isSample, !isUITest else { return }
         let loaded = await healthKit.load(days: 60, calendar: calendar(), now: now())
         healthKitWeights = await healthKit.weights(days: 21, now: now())
-        if loaded != healthKitDays { healthKitDays = loaded }
         healthKitIssue = healthKit.issue
+        guard loaded != healthKitDays else { return }
+        healthKitDays = loaded
+        publishWidgets()
     }
     private(set) var healthKitIssue: String?
 
@@ -460,7 +474,23 @@ final class DataHub {
         return includingFormaWorkouts(longDays.filter { $0.date < first.date }) + recent
     }
 
-    private func includingFormaWorkouts(_ days: [DayMetrics]) -> [DayMetrics] {
+    /// Von Hand eingetragene Nickerchen (`NapStore`); als gespeicherte Eigenschaft, damit Ansichten neu rechnen.
+    private(set) var manualNaps: [String: TimeInterval] = NapStore.load()
+
+    func setNap(_ seconds: TimeInterval?, on day: Date) {
+        guard !isSample else { return }
+        manualNaps = NapStore.set(seconds, on: day)
+    }
+
+    private func includingFormaWorkouts(_ source: [DayMetrics]) -> [DayMetrics] {
+        var days = source
+        if !isSample, !manualNaps.isEmpty {
+            let calendar = calendar()
+            for i in days.indices {
+                guard let manual = manualNaps[NapStore.stamp(days[i].date, calendar: calendar)] else { continue }
+                days[i].napSeconds = max(days[i].napSeconds ?? 0, manual)
+            }
+        }
         guard !isSample, !formaWorkouts.isEmpty else { return days }
         let calendar = calendar()
         let workoutsByDay = Dictionary(grouping: formaWorkouts) { calendar.startOfDay(for: $0.start) }
@@ -493,6 +523,11 @@ final class DataHub {
         publishWidgets()
     }
 
+    /// Widgets bekommen Daten, sobald es welche gibt: Google-Konto, Apple Health oder der gespeicherte Verlauf.
+    private var hasWidgetData: Bool {
+        !isSample && (accountID != nil || !healthKitDays.isEmpty || !storedDays.isEmpty)
+    }
+
     private func publishWidgets(invalidateTimeline: Bool = false) {
         guard manageSystemState, !isUITest else { return }
         let calendar = calendar()
@@ -503,7 +538,7 @@ final class DataHub {
             .filter { $0.latestMeasurementDay == today && calendar.isDate($0.checkedAt, inSameDayAs: currentTime) }
             .map(\.checkedAt).min()
         var snapshot: WidgetSnapshot?
-        if !isSample, accountID != nil {
+        if hasWidgetData {
             let recent = days
             if let day = recent.last {
                 let dashboard = DashboardDay(day: day, history: dashboardHistory(recent: recent))
@@ -519,11 +554,11 @@ final class DataHub {
 
     private func updateWidgetCopy(_ snapshot: WidgetSnapshot?, invalidateTimeline: Bool = false) {
         let saved = WidgetBridge.publish(snapshot, invalidateTimeline: invalidateTimeline)
-        WidgetBridge.publishWeek(!isSample && accountID != nil ? dashboardHistory(recent: days) : [], updatedAt: now(), calendar: calendar(), invalidateTimeline: invalidateTimeline)
+        WidgetBridge.publishWeek(hasWidgetData ? dashboardHistory(recent: days) : [], updatedAt: now(), calendar: calendar(), invalidateTimeline: invalidateTimeline)
         let current = now()
         let sleepPlan = SleepPlanner.load(in: defaults)
         let need = sleepNeed(for: sleepPlan).duration
-        WidgetBridge.publishDay(isSample || accountID == nil ? nil : WidgetBridge.daySnapshot(
+        WidgetBridge.publishDay(!hasWidgetData ? nil : WidgetBridge.daySnapshot(
             days: days, person: person,
             formaSessions: formaWorkouts.map { (start: $0.start, minutes: $0.duration / 60) },
             sleepNeed: need, bedtime: sleepPlan
@@ -531,7 +566,7 @@ final class DataHub {
             updatedAt: current, calendar: calendar()))
         widgetDeletionPending = !saved && (snapshot == nil || widgetDeletionPending)
         // F5-12: Nur das Löschen ist für dich wichtig; ein verpasstes Update wird beim nächsten Abruf nachgeholt.
-        if accountID != nil && !isSample && WidgetSnapshotStore.shared.fileURL == nil {
+        if hasWidgetData && WidgetSnapshotStore.shared.fileURL == nil {
             widgetCopyNote = "Die App und die Widgets können auf diesem iPhone keinen gemeinsamen Speicher öffnen."
         } else {
             widgetCopyNote = saved || snapshot != nil ? nil : "Die Widget-Kopie konnte nicht gelöscht werden. Health versucht es erneut."

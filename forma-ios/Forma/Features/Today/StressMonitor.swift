@@ -197,10 +197,6 @@ struct StressDetail: View {
 struct EnergyTile: View {
     let signals: DaySignals
 
-    nonisolated static func tint(_ energy: Int) -> Color {
-        energy >= 67 ? Theme.recoveryHigh : energy >= 34 ? Theme.recoveryMid : Theme.older
-    }
-
     var body: some View {
         NavigationLink {
             EnergyDetail(signals: signals)
@@ -229,7 +225,7 @@ private struct EnergyMeter: View {
                         .font(.formaDisplay)
                         .foregroundStyle(Theme.textPrimary)
                         .formaNumberTransition(Double(energy))
-                    MetricScale(value: Double(energy), tint: EnergyTile.tint(energy))
+                    MetricScale(value: Double(energy), tint: Theme.strain)
                         .frame(height: 16)
                         .accessibilityHidden(true)
                 } else {
@@ -333,7 +329,7 @@ private struct StressZoneTiles: View {
                                 .fixedSize(horizontal: true, vertical: false)
                             VStack(alignment: .leading, spacing: Space.s1) { name(zone); amount(duration, share: share) }
                         }
-                        MetricScale(value: share, tint: zone.tint)
+                        MetricScale(value: share, tint: Theme.strain)
                             .frame(height: 12)
                             .accessibilityHidden(true)
                     }

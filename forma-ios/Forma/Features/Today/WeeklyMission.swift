@@ -89,7 +89,7 @@ struct WeeklyMissionCard: View {
                         .foregroundStyle(mission.isComplete ? Theme.younger : Theme.textSecondary)
                 }
                 Text(mission.title).font(.formaRowTitle).foregroundStyle(Theme.textPrimary)
-                MetricScale(value: mission.fraction * 100, tint: mission.isComplete ? Theme.younger : Theme.strain)
+                MetricScale(value: mission.fraction * 100, tint: Theme.strain)
                     .frame(height: 10)
                     .accessibilityHidden(true)
             }

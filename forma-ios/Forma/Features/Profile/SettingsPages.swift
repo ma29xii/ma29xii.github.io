@@ -234,9 +234,19 @@ struct SettingsCoachPage: View {
     @AppStorage(CoachNotifier.morningKey) private var morningReport = true
     @AppStorage(CoachNotifier.detailsKey) private var notificationValues = false
     @AppStorage("forma.coach.captions") private var captions = true
+    @AppStorage(IllnessHintNotifier.enabledKey) private var illnessHint = true
+    @State private var showsKey = false
 
     var body: some View {
         Form {
+            Section {
+                Button { showsKey = true } label: {
+                    SettingsRow(title: "Coach-Schlüssel", systemImage: "key")
+                }
+                .accessibilityIdentifier("settings.coach.key")
+            }
+            .listRowBackground(Theme.card)
+
             Section {
                 Toggle("Untertitel im Anruf", isOn: $captions)
                     .accessibilityIdentifier("settings.coach.captions")
@@ -253,12 +263,15 @@ struct SettingsCoachPage: View {
                 Toggle("Werte in der Mitteilung", isOn: $notificationValues)
                     .accessibilityIdentifier("profile.notify.values")
                     .id(SettingsID.values)
+                Toggle("Hinweis bei Abweichung der Körpersignale", isOn: $illnessHint)
+                    .accessibilityIdentifier("settings.coach.illnesshint")
             } header: {
                 Text("Mitteilungen").formaLabelStyle()
             }
             .listRowBackground(Theme.card)
         }
         .formaScreen()
+        .navigationDestination(isPresented: $showsKey) { CoachKeyView() }
         .navigationTitle(SettingsSection.coach.title)
         .navigationBarTitleDisplayMode(.inline)
     }

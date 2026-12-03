@@ -41,6 +41,8 @@ struct SleepDebtInfo: Equatable, Sendable {
     let debt: TimeInterval
     /// Aufschlag auf den heutigen Schlafbedarf durch die Schuld (siehe `ScoreEngine.sleepNeed`).
     let extraTonight: TimeInterval
+    /// Weniger als 10 gemessene Nächte: grobe Schätzung.
+    var isRough = false
 
     var hasExtra: Bool { extraTonight >= 5 * 60 }
 
@@ -48,17 +50,19 @@ struct SleepDebtInfo: Equatable, Sendable {
     static let explanation = """
     Geschätzte Schlafschuld (Heuristik): Differenz zwischen deinem Schlafbedarf und deinem tatsächlichen Schlaf der letzten 14 Nächte. \
     Zu kurze Nächte zählen voll, zu lange nur halb, neuere Nächte zählen mehr (Halbwertszeit 7 Tage). \
-    Nickerchen ab 10 Minuten zählen zur Hälfte. Es braucht mindestens 10 gemessene Nächte. \
+    Nickerchen ab 10 Minuten zählen zur Hälfte. Der Bedarf kommt aus deinem Alter (Mitte des Bereichs der National Sleep Foundation und der AASM), \
+    ohne Geburtsjahr rechnet die App mit 7,75 Stunden. Es braucht mindestens 5 gemessene Nächte, unter 10 ist der Wert nur eine grobe Schätzung. \
     Erholung braucht meist mehrere Nächte, nicht eine lange; Vorschlag: höchstens eine Stunde früher pro Nacht. \
     Studien zeigen, dass sich Defizite summieren und Erholung unvollständig ist (Van Dongen 2003, Belenky 2003, Kitamura 2016), \
     eine geprüfte Formel in Stunden gibt es nicht. Wellness-Schätzung, keine Diagnose.
     """
 
-    /// Geschätzte Schlafschuld (Heuristik, siehe `ScoreEngine.sleepDebt`). `nil`, solange weniger als zehn der letzten 14 Nächte gemessen sind.
+    /// Geschätzte Schlafschuld (Heuristik, siehe `ScoreEngine.sleepDebt`). `nil`, solange weniger als fünf der letzten 14 Nächte gemessen sind.
     static func make(history: [DayMetrics]) -> SleepDebtInfo? {
         guard ScoreEngine.hasSleepDebtBasis(history) else { return nil }
         let debt = ScoreEngine.sleepDebt(history: history)
-        return SleepDebtInfo(debt: debt, extraTonight: ScoreEngine.debtExtra(debt))
+        return SleepDebtInfo(debt: debt, extraTonight: ScoreEngine.debtExtra(debt),
+                             isRough: ScoreEngine.sleepDebtIsRough(history))
     }
 }
 

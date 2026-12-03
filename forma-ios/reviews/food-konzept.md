@@ -53,3 +53,9 @@ Tippen auf „Essen hinzufügen“ oder „+“ öffnet Scannen / Foto / Suchen;
 ## B3 Konkurrenz-Check Food (aus Wissen, nicht live recherchiert)
 Standard bei MyFitnessPal, Yazio, Cronometer, MacroFactor, Cal AI: Foto-Logging, Barcode, Rezepte, Einkaufsliste, Makros, Wasser/Fasten, Wochenansicht, Tage nachtragen, Mahlzeit von gestern kopieren, adaptives Ziel (MacroFactor), Mikronährstoffe (Cronometer).
 Jetzt in Forma: alles bis auf drei. Neu gebaut: „Von gestern übernehmen“ (Langdruck auf die Mahlzeit). Offen: Mikronährstoffe über Zucker/Ballaststoffe/Salz hinaus (Datenquelle fehlt), Export (CSV), Mahlzeiten-Erinnerungen.
+
+## Stand 3.12. (Limit 92 %, gestoppt vor 95 %)
+Erledigt: Datum oben weg, Scroll-Automat `FoodScrollState`, sichtbarer Knopf „Wie gestern“ in leeren Mahlzeiten, Wiederholen-Chips „Wie gestern“ entfernt (Raster „Häufig“ bleibt).
+Offen (Hub-Lücke 1+3):
+- Mikronährstoffe: eigenes `enum FoodMicro` (A, C, D, B12, Folat, Eisen, Calcium, Magnesium, Kalium, Zink, Omega-3; OFF-Keys vitamin-a, vitamin-c, vitamin-d, vitamin-b12, vitamin-b9, iron, calcium, magnesium, potassium, zinc, omega-3-fat, Werte in g/100 g umrechnen) NICHT in `FoodNutrient.allCases` mischen (FoodEntryView/FoodTracking iterieren darüber). Speicher: `FoodProduct.micros100: [String: Double]?` (Default nil, rückwärtskompatibel) und `FoodEntry.microsData: Data?` (+ `rescale`/`init(repeating:)` mitziehen). Tagesziele DGE/EFSA, Detailansicht per Tipp auf `FoodDayNutrients`, Foto/Text-Schätzung nur mit Kennzeichnung „Schätzung“ (Schema in FoodVision erweitern).
+- Coach-Schlüssel: FoodVision nutzt schon `CoachProviders.externalCredentials()` (liest Keychain `BundledKeys.anthropicAccount`/`openAIAccount`); keine Änderung nötig, solange forma-coach diese Accounts behält. Nicht mit forma-coach abgestimmt.

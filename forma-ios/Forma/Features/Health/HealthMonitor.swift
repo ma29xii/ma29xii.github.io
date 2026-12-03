@@ -127,7 +127,7 @@ private struct HealthVitalGrid: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let value = reading.scaleValue, !typeSize.isAccessibilitySize {
-                    MetricScale(value: value, tint: reading.tint, axis: .vertical, target: 25...75)
+                    MetricScale(value: value, tint: Theme.strain, axis: .vertical, target: 25...75)
                         .frame(width: 22, height: 54)
                         .accessibilityHidden(true)
                 }

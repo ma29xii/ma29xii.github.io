@@ -161,14 +161,24 @@ private struct FoodHomeContent: View {
                     }
                     .foodRow(top: Space.s5, bottom: Space.s1)
                 if section.rows.isEmpty {
-                    Button { addRequest = FoodAddRequest(meal: section.meal) } label: {
-                        Text("Noch nichts erfasst")
-                            .font(.formaBody)
-                            .foregroundStyle(Theme.textTertiary)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    HStack(spacing: Space.s3) {
+                        Button { addRequest = FoodAddRequest(meal: section.meal) } label: {
+                            Text("Noch nichts erfasst")
+                                .font(.formaBody)
+                                .foregroundStyle(Theme.textTertiary)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        .buttonStyle(FormaPressStyle(scale: 0.98))
+                        .accessibilityHint("Öffnet Essen hinzufügen")
+                        Button { copyMeal(section.meal) } label: {
+                            Label("Wie gestern", systemImage: "doc.on.doc")
+                                .font(.formaCaptionStrong)
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(FormaPressStyle(scale: 0.97))
+                        .accessibilityHint("Übernimmt \(section.title) von gestern")
+                        .accessibilityIdentifier("food.copy." + section.meal.rawValue)
                     }
-                    .buttonStyle(FormaPressStyle(scale: 0.98))
-                    .accessibilityHint("Öffnet Essen hinzufügen")
                     .foodRow()
                 } else {
                     ForEach(section.rows) { row in mealRow(row) }

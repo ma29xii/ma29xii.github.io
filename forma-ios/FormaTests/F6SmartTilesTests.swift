@@ -32,8 +32,9 @@ final class F6SmartTilesTests: XCTestCase {
         }
     }
 
-    func testSleepDebtNeedsTenNights() throws {
-        XCTAssertNil(SleepDebtInfo.make(history: sleepDays(nights: 9, hours: 6)))
+    func testSleepDebtNeedsFiveNights() throws {
+        XCTAssertNil(SleepDebtInfo.make(history: sleepDays(nights: 4, hours: 6)))
+        XCTAssertEqual(SleepDebtInfo.make(history: sleepDays(nights: 5, hours: 6))?.isRough, true)
         let info = try XCTUnwrap(SleepDebtInfo.make(history: sleepDays(nights: 14, hours: 6)))
         XCTAssertEqual(info.debt, ScoreEngine.sleepDebtCap, accuracy: 1)   // 14 × 1,75 h Defizit, gewichtet, gedeckelt
         XCTAssertEqual(info.extraTonight, 3600, accuracy: 1)
@@ -96,9 +97,12 @@ final class F6SmartTilesTests: XCTestCase {
     // Geändert mit dem Standard „sieben Kacheln“ (5B): „Bereit für“ und „Körpersignale“ starten jetzt ausgeblendet.
     func testNewTilesAreRegisteredAndStartHidden() {
         let standard = TileArrangement<TodayTile>.standard
-        for kind in [TodayTile.readiness, .bodySignals, .sleepDebt, .calmTime, .streak] {
+        for kind in [TodayTile.readiness, .calmTime, .streak] {
             XCTAssertTrue(standard.hidden.contains(kind))
         }
+        // Körpersignale und Schlafschuld sind an und blenden sich ohne Daten selbst aus.
+        XCTAssertFalse(standard.hidden.contains(.bodySignals))
+        XCTAssertFalse(standard.hidden.contains(.sleepDebt))
         XCTAssertEqual(TodayTile.bodySignals.title, "Körpersignale")
         XCTAssertEqual(TodayTile.readiness.title, "Bereit für")
         XCTAssertEqual(Set(TodayTile.allCases.map(\.title)).count, TodayTile.allCases.count)
@@ -108,6 +112,21 @@ final class F6SmartTilesTests: XCTestCase {
         let old = TileArrangement<TodayTile>(storage: "coach,metrics|")
         XCTAssertTrue(old.order.contains(.streak))
         XCTAssertTrue(old.hidden.contains(.streak))
-        XCTAssertTrue(old.hidden.contains(.bodySignals), "neue Kacheln kommen mit dem Standard dazu")
+        XCTAssertTrue(old.hidden.contains(.calmTime), "neue Kacheln kommen mit dem Standard dazu")
+    }
+
+    func testSignalTilesMigrationShowsThemOnceForStoredArrangements() throws {
+        let name = "F6.migration." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set("coach,metrics,bodySignals,sleepDebt|bodySignals,sleepDebt", forKey: TodayTile.storageKey)
+        TodayTile.showSignalTilesOnce(in: defaults)
+        let shown = TileArrangement<TodayTile>(storage: try XCTUnwrap(defaults.string(forKey: TodayTile.storageKey)))
+        XCTAssertFalse(shown.hidden.contains(.bodySignals))
+        XCTAssertFalse(shown.hidden.contains(.sleepDebt))
+        // Danach gilt die eigene Wahl wieder.
+        defaults.set("coach,metrics,bodySignals|bodySignals", forKey: TodayTile.storageKey)
+        TodayTile.showSignalTilesOnce(in: defaults)
+        XCTAssertTrue(TileArrangement<TodayTile>(storage: try XCTUnwrap(defaults.string(forKey: TodayTile.storageKey))).hidden.contains(.bodySignals))
     }
 }

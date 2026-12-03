@@ -35,29 +35,11 @@ struct FoodRepeatChips: View {
 
     var body: some View {
         let suggestions = FoodRepeatSuggestions(entries: entries, day: day)
-        if !suggestions.yesterday.isEmpty || !suggestions.frequent.isEmpty {
+        if !suggestions.frequent.isEmpty {
             VStack(alignment: .leading, spacing: Space.s4) {
-                group("Wie gestern", entries: suggestions.yesterday)
                 frequentGrid(suggestions)
             }
             .padding(.bottom, Space.s4)
-        }
-    }
-
-    @ViewBuilder private func group(_ title: String, entries: [FoodEntry]) -> some View {
-        if !entries.isEmpty {
-            VStack(alignment: .leading, spacing: Space.s2) {
-                DashboardHeading(title: title)
-                    .accessibilityAddTraits(.isHeader)
-                if typeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: Space.s2) { chips(entries) }
-                } else {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: Space.s2) { chips(entries) }
-                    }
-                    .scrollIndicators(.hidden)
-                }
-            }
         }
     }
 
@@ -88,30 +70,6 @@ struct FoodRepeatChips: View {
                     }
                 }
             }
-        }
-    }
-
-    private func chips(_ entries: [FoodEntry]) -> some View {
-        ForEach(entries, id: \.persistentModelID) { entry in
-            let amount = "\(FoodText.number(entry.amount, digits: 1)) \(entry.unit)"
-            let details = [entry.brand, amount].compactMap { $0 }.joined(separator: " · ")
-            Button { log(entry, nil) } label: {
-                VStack(alignment: .leading, spacing: Space.s1) {
-                    Text(entry.name).font(.formaCaptionStrong).foregroundStyle(Theme.textPrimary)
-                    Text(details).font(.formaCaption).foregroundStyle(Theme.textSecondary)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 240, alignment: .leading)
-                .padding(.horizontal, Space.s3)
-                .padding(.vertical, Space.s2)
-                .frame(minHeight: 44)
-                .background(Theme.plate, in: RoundedRectangle(cornerRadius: Radius.plate))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(entry.name)
-            .accessibilityValue([entry.brand, amount, entry.meal.title].compactMap { $0 }.joined(separator: ", "))
-            .accessibilityHint("Erneut eintragen")
         }
     }
 }

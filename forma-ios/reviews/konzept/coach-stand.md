@@ -40,3 +40,9 @@ Schnittstelle für forma-farben (TodayView, 5 Zeilen):
 - Essens-Anschluss G3: Schnittstelle steht in `mealplan-api.md` (`MealPlanDish`, `MealPlanStore.apply`). Offen: Der Coach muss die Gerichte liefern (strukturierte Antwort mit Zutaten samt Menge, Werte als Schätzung gekennzeichnet, nur mit Einwilligung). `Day.mealSummary` bleibt bis dahin leer.
 - F29: Signatur `StressSpike.detect(slots:now:lastNotified:)` mit forma-schlaf vereinbart; `BreathNudge.check(slots:)` folgt, sobald deren Datei existiert.
 - B3 Konkurrenz-Check (Coach-Bereich): Standard bei Oura/WHOOP/Bevel ist Chat mit den eigenen Daten, Tagesrückblick, Hinweise bei Stress und Wochenplanung. Vorhanden: Chat, Sprache, Morgenbriefing, Beleg-Chip, Stress-Atem (`BreathNudge`), Wochenplan (`WeekPlanText` im Coach, Karte für Today). Fehlt noch: Tagesrückblick am Abend als Coach-Nachricht. Blutdruck, Labore und Live-Activity liegen nicht im Coach-Bereich.
+
+## Nachtrag 5 (Stopp bei 92 %, nichts kompiliert, nichts committet)
+- Pille: einzeilig, kompakter (footnote, 36 pt), sichtbares "+" mit 4-6 Aktionen nach Uhrzeit (PillPlusRules) und "Mehr"; Halten bleibt. coachPillVisible unverändert (forma-food).
+- Coach-Schlüssel: CoachKeyView (Keychain, Test, Status) + CoachKeyTests. Offen: forma-schlaf verlinkt "Coach" auf der Einstellungsseite.
+- Wochenplan: WeekPlanTile(recovery:sleepDebtHours:historyDays:) fertig. Offen: forma-farben hängt sie in Today ein (dazu NextOnlyCard, BreathNudge.check).
+- Offen/ungeprüft: Orb-Absturz auf dem iPhone (Verdacht setVoiceProcessingEnabled vor engine.start); @Query in der Pille braucht Model-Environment im Tab-Accessory; CI-Lauf; Tagesrückblick (B3).

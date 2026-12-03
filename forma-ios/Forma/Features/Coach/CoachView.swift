@@ -74,6 +74,12 @@ struct CoachView: View {
                                 .id(message.id)
                         }
                         if model.phase == .thinking { CoachThinkingBubble() }
+                        // Auf „Plane meine Woche“ folgt der Plan als Karte, mit Kalender-Knopf.
+                        if model.phase == .idle, let last = model.messages.last(where: { $0.role == .user }),
+                           WeekPlanText.isRequest(last.text), model.messages.last?.role != .user {
+                            WeekPlanTile(recovery: context.recoveryAvailable ? context.scores.recovery : nil,
+                                         sleepDebtHours: (context.sleepDebt ?? 0) / 3600, historyDays: context.history.count)
+                        }
                         if let entry = pendingEntry {
                             QuickEntryCard(entry: entry, onSave: { saveEntry(entry) }, onChange: { changeEntry(entry) },
                                            onDiscard: { pendingEntry = nil })

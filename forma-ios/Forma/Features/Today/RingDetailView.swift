@@ -51,7 +51,12 @@ struct RingDetailView: View {
         if kind == .sleep, let night = day.sleep, night.asleep > 0 {
             sleepSummary(night: night, need: snapshot.sleepNeed)
         }
+        if kind == .sleep, let night = day.sleep, night.asleep > 0,
+           let need = ScoreEngine.measuredNeedForLastNight(on: day.date, history: snapshot.history) {
+            SleepScoreBreakdownCard(night: night, need: need)
+        }
         if kind == .sleep {
+            SleepNapCard(day: day.date)
             SleepPlanCard()
         }
         // F5-02: Beiträge ohne Messung gar nicht zeigen.
@@ -105,7 +110,7 @@ struct RingDetailView: View {
                     .font(.formaDisplay)
                     .foregroundStyle(value == nil ? Theme.textSecondary : Theme.textPrimary)
                     .formaNumberTransition(Double(value ?? 0))
-                MetricScale(value: value.map(Double.init), tint: tint, axis: .vertical,
+                MetricScale(value: value.map(Double.init), tint: Theme.strain, axis: .vertical,
                             target: target.map { Double($0.lowerBound)...Double($0.upperBound) })
                     .padding(.horizontal, Space.s3)
                     .padding(.vertical, Space.s4)

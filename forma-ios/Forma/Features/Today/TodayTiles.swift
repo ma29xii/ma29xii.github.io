@@ -45,7 +45,7 @@ struct StepsDetail: View {
 enum TodayTile: String, TileKind {
     case coach, readiness, bodySignals, healthMonitor, stress, energy, weekly, metrics, sleepPlan, hydration
     case sleepDebt, calmTime, streak
-    case morningBriefing, mission, autoWorkout
+    case morningBriefing, mission, autoWorkout, experiment, weekPlan
 
     var id: String { rawValue }
 
@@ -64,6 +64,8 @@ enum TodayTile: String, TileKind {
         case .morningBriefing: "Morgen-Briefing"
         case .mission: "Wochen-Mission"
         case .autoWorkout: "Training erkannt"
+        case .experiment: "Gewohnheit"
+        case .weekPlan: "Wochenplan"
         case .metrics: "Schritte"
         case .sleepPlan: "Schlafplan"
         case .hydration: "Wasser"
@@ -84,6 +86,8 @@ enum TodayTile: String, TileKind {
         case .morningBriefing: "sunrise.fill"
         case .mission: "target"
         case .autoWorkout: "figure.mixed.cardio"
+        case .experiment: "flask"
+        case .weekPlan: "calendar.badge.clock"
         case .metrics: "figure.walk"
         case .sleepPlan: "moon.stars"
         case .hydration: "drop.fill"
@@ -92,7 +96,8 @@ enum TodayTile: String, TileKind {
     var summary: String { title }
     /// Standard sind sechs Kacheln (Health Monitor, Stress, Energie, Schritte, Schlafplan, Wasser) plus Coach-Zeile,
     /// Wochen-Mission und Wochenrückblick, der sich selbst ausblendet. Der Rest steht über „Anpassen“ bereit.
-    static var defaultHidden: Set<Self> { [.readiness, .bodySignals, .morningBriefing, .sleepDebt, .calmTime, .streak] }
+    /// Körpersignale und Schlafschuld sind an und blenden sich ohne Daten selbst aus.
+    static var defaultHidden: Set<Self> { [.readiness, .morningBriefing, .calmTime, .streak] }
     static var requiredVisible: Set<Self> { [.metrics] }
     static func storedKinds(for id: String) -> [Self] { Self(rawValue: id).map { [$0] } ?? [] }
 
@@ -102,9 +107,23 @@ enum TodayTile: String, TileKind {
 
     /// Übernimmt eine selbst angepasste v2-Anordnung einmalig nach v3. Wer nie angepasst hat, bekommt den neuen Standard.
     static func migrateStorage(in defaults: UserDefaults = .standard) {
-        guard defaults.object(forKey: storageKey) == nil,
-              let legacy = defaults.string(forKey: legacyStorageKey), !legacy.isEmpty else { return }
-        defaults.set(legacy, forKey: storageKey)
+        if defaults.object(forKey: storageKey) == nil,
+           let legacy = defaults.string(forKey: legacyStorageKey), !legacy.isEmpty {
+            defaults.set(legacy, forKey: storageKey)
+        }
+        showSignalTilesOnce(in: defaults)
+    }
+
+    /// Einmalig: Körpersignale und Schlafschuld waren bisher ausgeblendet gespeichert. Jetzt sind sie Standard,
+    /// also erscheinen sie auch bei bestehender Anordnung (danach gilt wieder die Wahl der Person).
+    static let signalTilesMigrationKey = "forma.tiles.today.signalsOn.v1"
+    static func showSignalTilesOnce(in defaults: UserDefaults = .standard) {
+        guard !defaults.bool(forKey: signalTilesMigrationKey) else { return }
+        defaults.set(true, forKey: signalTilesMigrationKey)
+        guard let stored = defaults.string(forKey: storageKey), !stored.isEmpty else { return }
+        var arrangement = TileArrangement<Self>(storage: stored)
+        arrangement.hidden.subtract([.bodySignals, .sleepDebt])
+        defaults.set(arrangement.storage, forKey: storageKey)
     }
 }
 
@@ -144,5 +163,14 @@ struct TodayWaterCard: View {
         .accessibilityLabel("Wasser")
         .accessibilityValue(value)
         .accessibilityIdentifier("today.hydration")
+    }
+}
+
+/// Laufendes Gewohnheits-Experiment; ohne eines nimmt die Kachel keinen Platz ein.
+struct TodayExperimentCard: View {
+    @Environment(DataHub.self) private var hub
+
+    var body: some View {
+        if ExperimentStore.load(isSample: hub.isSample).current != nil { ExperimentTile() }
     }
 }

@@ -7,8 +7,6 @@ struct TodayView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var ringEntrance = 0
-    @State private var showsTitle = true
-    @State private var titleAnchor: CGFloat = 0
     @State private var briefing: MorningBriefing?
     /// Gemessene Breite des Kopfs; der Recovery-Bogen richtet sich danach.
     @State private var headerWidth: CGFloat = 358
@@ -28,17 +26,16 @@ struct TodayView: View {
             TimelineView(.periodic(from: minute, by: 60)) { context in
                 dashboard(at: context.date)
             }
-            .navigationTitle(showsTitle ? "Today" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { modeMenu }
                 ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
             }
             .navigationDestination(for: RingKind.self) { kind in
-                TodayRingPage(kind: kind)
+                TodayRingPage(kind: kind, selectedDay: selectedDay)
             }
             .navigationDestination(item: $riverDetail) { kind in
-                TodayRiverPage(kind: kind)
+                TodayRiverPage(kind: kind, selectedDay: selectedDay)
             }
         }
         .onChange(of: app.selectedTab, initial: true) { _, tab in
@@ -125,7 +122,7 @@ struct TodayView: View {
         let isToday = shown == today
         let mode = dayModeLog.mode(on: shown)
         let day = dayImages.metrics(on: shown) ?? DayMetrics(date: shown)
-        let snapshot = DashboardDay(day: day, history: recent)
+        let snapshot = isToday ? DashboardDay(day: day, history: recent) : hub.dashboardDay(on: shown, today: today)
         let period = WeeklyInsight.displayPeriod(at: now)
         let hours = hub.isSample ? HourlyMetrics.samples(for: day) : (isToday ? hub.hours : [])
         let signals = DaySignals(day: day, hours: hours, history: snapshot.history)
@@ -171,22 +168,6 @@ struct TodayView: View {
             .padding(.top, Space.s2)
             .padding(.bottom, Space.s6)
         }
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            max(0, geometry.contentOffset.y + geometry.contentInsets.top)
-        } action: { old, offset in
-            if offset <= 12 {
-                showsTitle = true
-                titleAnchor = offset
-                return
-            }
-            if showsTitle {
-                titleAnchor = min(titleAnchor, old)
-                if offset - titleAnchor >= 28 { showsTitle = false; titleAnchor = offset }
-            } else {
-                titleAnchor = max(titleAnchor, old)
-                if titleAnchor - offset >= 20 { showsTitle = true; titleAnchor = offset }
-            }
-        }
         .refreshable { await hub.refresh() }
         .id(shown)
         .transition(reduceMotion ? .opacity : .push(from: slidesForward ? .trailing : .leading))
@@ -219,8 +200,11 @@ struct TodayView: View {
         case .readiness:
             return AnyView(ReadinessTile(snapshot: snapshot))
         case .bodySignals:
+            // Ohne Nachtwerte nimmt die Karte keinen Platz ein.
+            guard IllnessSignal.evaluate(day: snapshot.day, history: snapshot.history) != nil else { return AnyView(EmptyView()) }
             return AnyView(BodySignalsTile(snapshot: snapshot, history: hub.dashboardHistory(recent: recent)))
         case .sleepDebt:
+            guard SleepDebtInfo.make(history: snapshot.history + [snapshot.day]) != nil else { return AnyView(EmptyView()) }
             return AnyView(SleepDebtTile(snapshot: snapshot))
         case .calmTime:
             return AnyView(CalmTimeTile(signals: signals, history: hub.dashboardHistory(recent: recent)))
@@ -240,6 +224,11 @@ struct TodayView: View {
             return AnyView(WeeklyMissionCard(days: hub.days, now: .now))
         case .autoWorkout:
             return AnyView(AutoWorkoutCard())
+        case .weekPlan:
+            return AnyView(WeekPlanTile(recovery: snapshot.recovery, sleepDebtHours: snapshot.sleepDebt / 3600,
+                                        historyDays: recent.count))
+        case .experiment:
+            return AnyView(TodayExperimentCard())
         case .morningBriefing:
             return AnyView(MorningBriefingTile { briefing = MorningBriefing(day: Date.now.startOfDay) })
         case .metrics:
@@ -461,19 +450,22 @@ private struct StepArcView: View {
 private struct TodayRiverPage: View {
     @Environment(DataHub.self) private var hub
     let kind: DayRiverModel.Kind
+    let selectedDay: Date?
 
     var body: some View {
         let today = Date.now.startOfDay
         let recent = hub.days
-        let day = recent.last { $0.date == today } ?? DayMetrics(date: today)
-        let snapshot = DashboardDay(day: day, history: recent)
+        let shown = DayPickerRules.shown(selectedDay, today: today, oldest: SnapshotDayImages(hub: hub).oldest ?? today)
+        let snapshot = hub.dashboardDay(on: shown, today: today)
+        let day = snapshot.day
+        let hours = shown == today ? hub.hours : []
         switch kind {
         case .sleep:
             RingDetailView(kind: .sleep, snapshot: snapshot, history: hub.dashboardHistory(recent: recent))
         case .workout:
             RingDetailView(kind: .strain, snapshot: snapshot, history: hub.dashboardHistory(recent: recent))
         case .stress, .meal:
-            StressDetail(signals: DaySignals(day: day, hours: hub.isSample ? HourlyMetrics.samples(for: day) : hub.hours,
+            StressDetail(signals: DaySignals(day: day, hours: hub.isSample ? HourlyMetrics.samples(for: day) : hours,
                                              history: snapshot.history),
                          history: hub.dashboardHistory(recent: recent))
         }
@@ -483,12 +475,13 @@ private struct TodayRiverPage: View {
 private struct TodayRingPage: View {
     @Environment(DataHub.self) private var hub
     let kind: RingKind
+    let selectedDay: Date?
 
     var body: some View {
         let today = Date.now.startOfDay
         let recent = hub.days
-        let day = recent.last { $0.date == today } ?? DayMetrics(date: today)
-        let snapshot = DashboardDay(day: day, history: recent)
+        let shown = DayPickerRules.shown(selectedDay, today: today, oldest: SnapshotDayImages(hub: hub).oldest ?? today)
+        let snapshot = hub.dashboardDay(on: shown, today: today)
         RingDetailView(kind: kind, snapshot: snapshot, history: hub.dashboardHistory(recent: recent))
     }
 }
