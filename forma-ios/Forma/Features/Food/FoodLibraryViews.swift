@@ -6,13 +6,28 @@ import SwiftUI
 struct FoodCustomFoodView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
-    @State private var name = ""
-    @State private var base = FoodBase.grams
-    @State private var fields: [FoodNutrient: String] = [:]
-    @State private var serving = ""
+    /// Gesetzt beim Bearbeiten: Code und Bibliothekseintrag bleiben, bisherige Tagebucheinträge ändern sich nicht.
+    private let editing: FoodLibraryItem?
+    @State private var name: String
+    @State private var base: FoodBase
+    @State private var fields: [FoodNutrient: String]
+    @State private var serving: String
     @State private var saveError = false
 
     private static let shown: [FoodNutrient] = [.energy, .protein, .carbohydrates, .fat, .sugar, .fiber, .salt]
+
+    init(editing: FoodLibraryItem? = nil) {
+        self.editing = editing
+        let product = editing?.product
+        _name = State(initialValue: product?.name ?? "")
+        _base = State(initialValue: product?.base ?? .grams)
+        _serving = State(initialValue: product?.servingSize.map { FoodText.input($0) } ?? "")
+        var texts: [FoodNutrient: String] = [:]
+        for nutrient in Self.shown {
+            if let value = product?.per100.values[nutrient] { texts[nutrient] = FoodText.input(value) }
+        }
+        _fields = State(initialValue: texts)
+    }
 
     private var product: FoodProduct? {
         var values: [FoodNutrient: Double] = [:]
@@ -25,7 +40,7 @@ struct FoodCustomFoodView: View {
         let servingText = serving.trimmingCharacters(in: .whitespacesAndNewlines)
         let servingSize = servingText.isEmpty ? nil : FoodText.decimal(servingText)
         if !servingText.isEmpty && servingSize == nil { return nil }
-        return FoodRecipeMath.custom(code: "custom-" + UUID().uuidString, name: name, base: base,
+        return FoodRecipeMath.custom(code: editing?.code ?? "custom-" + UUID().uuidString, name: name, base: base,
                                      per100: values, servingSize: servingSize)
     }
 
@@ -79,7 +94,7 @@ struct FoodCustomFoodView: View {
         }
         .formaScreen()
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Eigenes Lebensmittel")
+        .navigationTitle(editing == nil ? "Eigenes Lebensmittel" : "Lebensmittel bearbeiten")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -98,8 +113,16 @@ struct FoodCustomFoodView: View {
     private func save() {
         guard let product else { return }
         do {
-            let item = try FoodLibraryItem(product: product, kind: .custom)
-            try FoodEntry.saveChange(in: context) { context.insert(item) }
+            if let editing {
+                let data = try JSONEncoder().encode(product)
+                try FoodEntry.saveChange(in: context) {
+                    editing.productData = data
+                    editing.name = product.name
+                }
+            } else {
+                let item = try FoodLibraryItem(product: product, kind: .custom)
+                try FoodEntry.saveChange(in: context) { context.insert(item) }
+            }
             dismiss()
         } catch {
             saveError = true
@@ -229,7 +252,7 @@ private struct FoodProductPicker: View {
     @State private var query = ""
 
     private var products: [FoodProduct] {
-        let own = library.filter { $0.kind != .recipe }.compactMap(\.product)
+        let own = library.filter { $0.kind == .custom || $0.kind == .favorite }.compactMap(\.product)
         let eaten = FoodTracking.recent(entries, limit: 30).compactMap(\.reusableProduct)
         var seen = Set<String>()
         let all = (own + eaten + cached).filter { seen.insert($0.name.lowercased()).inserted }
@@ -274,6 +297,20 @@ private struct FoodProductPicker: View {
 // MARK: - Gemeinsames
 
 enum FoodLibrary {
+    /// Die jüngsten Fastenzeiten; die laufende steht immer vorn.
+    static func newestFasts(limit: Int) -> FetchDescriptor<FoodFast> {
+        var descriptor = FetchDescriptor<FoodFast>(sortBy: [SortDescriptor(\.start, order: .reverse)])
+        descriptor.fetchLimit = limit
+        return descriptor
+    }
+
+    /// Die jüngsten Wiegungen, neueste zuerst.
+    static func newestWeights(limit: Int) -> FetchDescriptor<FoodWeightEntry> {
+        var descriptor = FetchDescriptor<FoodWeightEntry>(sortBy: [SortDescriptor(\.date, order: .reverse)])
+        descriptor.fetchLimit = limit
+        return descriptor
+    }
+
     /// Die letzten 400 Einträge reichen für Zuletzt, Häufig und die Serie.
     static var recentDescriptor: FetchDescriptor<FoodEntry> {
         var descriptor = FetchDescriptor<FoodEntry>(sortBy: [SortDescriptor(\.date, order: .reverse)])
@@ -353,9 +390,21 @@ struct FoodMineSections: View {
 
     var body: some View {
         let favorites = library.filter { $0.kind == .favorite }.compactMap(\.product)
-        let own = library.filter { $0.kind != .favorite }
+        let own = library.filter { $0.kind == .custom || $0.kind == .recipe }
         let recent = FoodTracking.recent(entries, limit: 6)
         let frequent = FoodTracking.frequent(entries, limit: 6)
+
+        // Was man am häufigsten isst, steht oben: wenige Tipps bis zum Eintrag.
+        products("Zuletzt", recent.compactMap { entry in
+            entry.reusableProduct.map { ($0, entry.energy.map { "\(FoodText.number($0)) kcal" }) }
+        })
+        products("Häufig", frequent.compactMap { entry in
+            entry.reusableProduct.map { ($0, entry.energy.map { "\(FoodText.number($0)) kcal" }) }
+        })
+        products("Favoriten", favorites.map { ($0, Self.energyText($0)) })
+        products("Eigene und Rezepte", own.compactMap { item in
+            item.product.map { ($0, Self.energyText($0)) }
+        })
 
         Section {
             NavigationLink { FoodCustomFoodView() } label: {
@@ -364,19 +413,13 @@ struct FoodMineSections: View {
             NavigationLink { FoodRecipeView() } label: {
                 Label("Rezept", systemImage: "list.bullet.rectangle").frame(minHeight: 44)
             }
+            if !library.filter({ $0.kind != .favorite }).isEmpty {
+                NavigationLink { FoodLibraryManageView() } label: {
+                    Label("Meine Lebensmittel verwalten", systemImage: "slider.horizontal.3").frame(minHeight: 44)
+                }
+            }
         }
         .listRowBackground(Theme.card)
-
-        products("Favoriten", favorites.map { ($0, Self.energyText($0)) })
-        products("Eigene und Rezepte", own.compactMap { item in
-            item.product.map { ($0, Self.energyText($0)) }
-        })
-        products("Häufig", frequent.compactMap { entry in
-            entry.reusableProduct.map { ($0, entry.energy.map { "\(FoodText.number($0)) kcal" }) }
-        })
-        products("Zuletzt", recent.compactMap { entry in
-            entry.reusableProduct.map { ($0, entry.energy.map { "\(FoodText.number($0)) kcal" }) }
-        })
 
         if library.isEmpty && entries.isEmpty {
             Section {

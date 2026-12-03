@@ -62,8 +62,13 @@ struct SleepPlanner: Codable, Equatable, Sendable {
     }
 
     struct Need: Equatable, Sendable {
+        /// Voller Bedarf für die Nacht (ohne Nickerchen); der Bedarfsregler zeigt und speichert diesen Wert.
         let duration: TimeInterval
         let tier: NeedTier
+        /// Gutschrift aus Nickerchen von heute (`ScoreEngine.napCredit`, höchstens 45 Minuten).
+        var napCredit: TimeInterval = 0
+        /// Bedarf für heute Nacht: voller Bedarf minus Gutschrift. Nach diesem Wert richtet sich die Bettzeit.
+        var tonight: TimeInterval { max(0, duration - napCredit) }
     }
 
     static let manualNeedRange = 5 * 60...12 * 60
@@ -85,12 +90,14 @@ struct SleepPlanner: Codable, Equatable, Sendable {
     }
 
     /// Rechnet immer: eigener Wert, sonst Messung, sonst Basisbedarf (Belastung und Schuld zählen 0).
-    func need(measured: TimeInterval?, age: Double? = nil) -> Need {
-        if let manualNeedMinutes { return Need(duration: Double(manualNeedMinutes) * 60, tier: .manual) }
-        if let measured, Self.validSleepNeed(measured) { return Need(duration: measured, tier: .measured) }
+    /// `napCredit`: Gutschrift aus Nickerchen von heute; wird hier auf das Maximum begrenzt und nur gemerkt, `duration` bleibt der volle Bedarf.
+    func need(measured: TimeInterval?, age: Double? = nil, napCredit: TimeInterval = 0) -> Need {
+        let credit = napCredit.isFinite ? min(max(0, napCredit), ScoreEngine.napCreditCap * ScoreEngine.napCreditRate) : 0
+        if let manualNeedMinutes { return Need(duration: Double(manualNeedMinutes) * 60, tier: .manual, napCredit: credit) }
+        if let measured, Self.validSleepNeed(measured) { return Need(duration: measured, tier: .measured, napCredit: credit) }
         // Ohne bekanntes Alter bleibt der bisherige Basisbedarf; mit Alter gilt die Mitte des NSF-Bereichs (SleepRequirement).
         let base = age.map { SleepRequirement.baseNeed(age: $0) } ?? ScoreEngine.sleepNeed(strain: 0, debt: 0)
-        return Need(duration: base, tier: .estimated)
+        return Need(duration: base, tier: .estimated, napCredit: credit)
     }
 
     /// Außerhalb des erlaubten Bereichs oder `nil` setzt zurück auf automatisch.

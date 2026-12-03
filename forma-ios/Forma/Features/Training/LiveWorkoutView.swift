@@ -7,7 +7,7 @@ struct LiveWorkoutView: View {
     @Environment(AppState.self) private var app
     @Query private var library: [Exercise]
     /// Verlauf für „Letztes Mal“ und Vorwerte: numerisch in kg, Anzeige in der gewählten Einheit (Gegenprüfung 02 #13).
-    @Query(sort: \WorkoutSession.start, order: .reverse) private var history: [WorkoutSession]
+    @Query(LiveWorkoutView.historyDescriptor) private var history: [WorkoutSession]
     @Bindable var workout: LiveWorkout
     @State private var showPicker = false
     @State private var confirmEnd = false
@@ -17,6 +17,16 @@ struct LiveWorkoutView: View {
     @State private var notificationStatus: UNAuthorizationStatus = .authorized
     @State private var guide: LiveExercise?
     @State private var record: RecordMoment?
+    @State private var typesValues = false
+    @State private var showsPlateCalculator = false
+
+    /// Nur die letzten 80 Trainings: reicht für „Letztes Mal“, Vorwerte und Bestwert-Hinweis, ohne bei jedem Satz die ganze Historie zu laden
+    /// (Performance-Audit, Fund 7). Ältere Bestwerte zeigt der Übungsverlauf, der die ganze Historie liest.
+    static var historyDescriptor: FetchDescriptor<WorkoutSession> {
+        var descriptor = FetchDescriptor<WorkoutSession>(sortBy: [SortDescriptor(\.start, order: .reverse)])
+        descriptor.fetchLimit = 80
+        return descriptor
+    }
 
     var body: some View {
         NavigationStack {
@@ -214,6 +224,15 @@ struct LiveWorkoutView: View {
     private func setRow(_ exIndex: Int, _ setIndex: Int, _ set: LiveSet) -> some View {
         setButton(exIndex, setIndex, set)
             .contextMenu {
+                if set.done {
+                    Button("Satz korrigieren", systemImage: "pencil") {
+                        withAnimation(.snappy) { workout.reopenSet(exercise: exIndex, set: setIndex) }
+                    }
+                } else if !set.isWarmup {
+                    Button(set.isDrop ? "Kein Drop-Satz" : "Als Drop-Satz markieren", systemImage: "arrow.down.right") {
+                        withAnimation(.snappy) { workout.toggleDrop(exercise: exIndex, set: setIndex) }
+                    }
+                }
                 Button("Satz löschen", systemImage: "trash", role: .destructive) {
                     withAnimation(.snappy) { workout.removeSet(exercise: exIndex, set: setIndex) }
                 }
@@ -222,7 +241,7 @@ struct LiveWorkoutView: View {
 
     private func setButton(_ exIndex: Int, _ setIndex: Int, _ set: LiveSet) -> some View {
         let active = exIndex == workout.exerciseIndex && setIndex == workout.setIndex && !set.done
-        let number = set.isWarmup ? "Auf" : "\(workout.workSetNumber(exercise: exIndex, set: setIndex))"
+        let number = set.isWarmup ? "Auf" : (set.isDrop ? "Drop" : "\(workout.workSetNumber(exercise: exIndex, set: setIndex))")
         return Button { workout.select(exercise: exIndex, set: setIndex) } label: {
             HStack {
                 Text(number).font(.formaValue).foregroundStyle(set.isWarmup ? Theme.textTertiary : Theme.textSecondary).frame(width: 40, alignment: .leading)
@@ -259,7 +278,7 @@ struct LiveWorkoutView: View {
         }
         .buttonStyle(.plain)
         .disabled(set.done)
-        .accessibilityLabel("\(set.isWarmup ? "Aufwärmsatz" : "Satz \(number)"), \(Format.weight(set.weight, unit: app.weightUnit)) \(app.weightUnit.rawValue), \(set.reps) Wiederholungen")
+        .accessibilityLabel("\(set.isWarmup ? "Aufwärmsatz" : (set.isDrop ? "Drop-Satz" : "Satz \(number)")), \(Format.weight(set.weight, unit: app.weightUnit)) \(app.weightUnit.rawValue), \(set.reps) Wiederholungen")
         .accessibilityValue(set.done ? "erledigt\(set.rir.map { ", \($0) übrig" } ?? "")" : (active ? "aktiv" : "offen"))
         .accessibilityHint(set.done ? "" : "Wählt diesen Satz aus")
     }
@@ -349,22 +368,46 @@ struct LiveWorkoutView: View {
                     .contentTransition(.opacity)
                     .accessibilityAddTraits(.isHeader)
             }
-            // Bei Bedienungshilfen-Schriftgrößen untereinander statt nebeneinander.
-            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Space.s2)) : AnyLayout(HStackLayout(spacing: Space.s3))) {
-                stepper(value: Format.weight(set?.weight ?? 0, unit: app.weightUnit), unit: app.weightUnit.rawValue,
-                        minus: { workout.changeWeight(by: -step) }, plus: { workout.changeWeight(by: step) })
-                stepper(value: "\(set?.reps ?? 0)", unit: "Wdh",
-                        minus: { workout.changeReps(by: -1) }, plus: { workout.changeReps(by: 1) })
+            if typesValues, let set {
+                // Eintippen mit „Weiter“ über der Tastatur (Gewicht, Wdh., Reserve); „Fertig“ schließt den Satz ab.
+                SetEntryFields(weight: Binding(get: { (set.weight * app.weightUnit.perKg * 10).rounded() / 10 },
+                                               set: { workout.setCurrent(weight: $0 / app.weightUnit.perKg) }),
+                               reps: Binding(get: { set.reps }, set: { workout.setCurrent(reps: $0) }),
+                               rir: Binding(get: { workout.currentRIR },
+                                            set: { workout.currentRIR = $0.map { min(4, max(0, $0)) } }),
+                               onDone: completeCurrentSet)
+                    .id(set.id)
+            } else {
+                // Bei Bedienungshilfen-Schriftgrößen untereinander statt nebeneinander.
+                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Space.s2)) : AnyLayout(HStackLayout(spacing: Space.s3))) {
+                    stepper(value: Format.weight(set?.weight ?? 0, unit: app.weightUnit), unit: app.weightUnit.rawValue,
+                            minus: { workout.changeWeight(by: -step) }, plus: { workout.changeWeight(by: step) })
+                    stepper(value: "\(set?.reps ?? 0)", unit: "Wdh",
+                            minus: { workout.changeReps(by: -1) }, plus: { workout.changeReps(by: 1) })
+                }
             }
-            if let plates = plateText(for: set?.weight ?? 0) {
-                Text(plates)
-                    .font(.formaCaption)
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentTransition(.opacity)
+            HStack(spacing: Space.s3) {
+                if let plates = plateText(for: set?.weight ?? 0) {
+                    Button { showsPlateCalculator = true } label: {
+                        Text(plates)
+                            .font(.formaCaption)
+                            .foregroundStyle(Theme.textSecondary)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentTransition(.opacity)
+                    }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Scheiben pro Seite: \(plates)")
+                    .accessibilityHint("Öffnet den Scheibenrechner")
+                } else {
+                    Spacer(minLength: 0)
+                }
+                Button(typesValues ? "Regler" : "Eintippen") { withAnimation(.snappy) { typesValues.toggle() } }
+                    .font(.formaCaptionStrong)
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityIdentifier("live.typeToggle")
             }
-            if set?.isWarmup == false {
+            if set?.isWarmup == false, !typesValues {
                 (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("Reserve").font(.formaCaptionStrong).foregroundStyle(Theme.textSecondary)
@@ -389,17 +432,25 @@ struct LiveWorkoutView: View {
                     }
                 }
             }
-            Button(set?.isWarmup == true ? "Aufwärmsatz abschließen" : "Satz \(workout.workSetNumber(exercise: workout.exerciseIndex, set: workout.setIndex)) abschließen") {
-                // An die angezeigte Satz-ID gebunden: Doppeltipp schließt nicht zwei Sätze ab (Codex A-06).
-                guard let id = set?.id, let done = set, let name = workout.currentExercise?.name else { return }
-                var accepted = false
-                withAnimation(.snappy) { accepted = workout.completeCurrentSet(id: id) }
-                if accepted {
-                    completedCount += 1
-                    if !done.isWarmup { checkRecord(name: name, weight: done.weight, reps: done.reps, setID: id) }
-                }
-            }
+            Button(set?.isWarmup == true ? "Aufwärmsatz abschließen" : "Satz \(workout.workSetNumber(exercise: workout.exerciseIndex, set: workout.setIndex)) abschließen",
+                   action: completeCurrentSet)
             .buttonStyle(PrimaryButtonStyle())
+        }
+        .sheet(isPresented: $showsPlateCalculator) {
+            PlateCalculatorView()
+                .presentationDetents([.medium, .large])
+        }
+    }
+
+    /// An die angezeigte Satz-ID gebunden: Doppeltipp schließt nicht zwei Sätze ab (Codex A-06).
+    private func completeCurrentSet() {
+        guard let done = workout.currentSet, let name = workout.currentExercise?.name else { return }
+        let id = done.id
+        var accepted = false
+        withAnimation(.snappy) { accepted = workout.completeCurrentSet(id: id) }
+        if accepted {
+            completedCount += 1
+            if !done.isWarmup { checkRecord(name: name, weight: done.weight, reps: done.reps, setID: id) }
         }
     }
 

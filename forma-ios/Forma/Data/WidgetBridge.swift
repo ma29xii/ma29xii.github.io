@@ -1,4 +1,5 @@
 import Foundation
+import os
 import WidgetKit
 
 @MainActor
@@ -62,6 +63,40 @@ enum WidgetBridge {
 
     private static func reloadDayWidgets() {
         DayWidgetSnapshotStore.kinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
+        reloadVariantWidgets()
+    }
+
+    private nonisolated static let variantReloadPending = OSAllocatedUnfairLock(initialState: false)
+
+    /// Die 15 neuen Widget-Varianten lesen alle dieselben Dateien. Mehrere Anstöße innerhalb von 1,5 s werden zu einem
+    /// Reload gebündelt, und es werden nur Varianten neu geladen, die wirklich auf einem Bildschirm liegen.
+    nonisolated static func reloadVariantWidgets() {
+        let alreadyScheduled = variantReloadPending.withLock { pending -> Bool in
+            defer { pending = true }
+            return pending
+        }
+        guard !alreadyScheduled else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1.5) {
+            variantReloadPending.withLock { $0 = false }
+            let all = WidgetVariant.allCases.map(\.widgetKind)
+            WidgetCenter.shared.getCurrentConfigurations { result in
+                var kinds = all
+                if case .success(let placed) = result {
+                    let used = Set(placed.map(\.kind))
+                    kinds = all.filter(used.contains)
+                }
+                kinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
+            }
+        }
+    }
+
+    /// Zusatzwerte der neuen Varianten (bisher die Coach-Zeile). `nil`, wenn es nichts zu zeigen gibt.
+    static func publishExtras(_ extras: WidgetDayExtras?) {
+        do {
+            if try WidgetDayExtrasStore.shared.replace(with: extras) { reloadVariantWidgets() }
+        } catch {
+            reloadVariantWidgets()
+        }
     }
 
     static func publishWeek(_ history: [DayMetrics], updatedAt: Date, calendar: Calendar,
@@ -92,6 +127,9 @@ enum WidgetBridge {
 
     private static func reload(all: Bool) {
         if all { WidgetCenter.shared.reloadAllTimelines() }
-        else { WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshotStore.widgetKind) }
+        else {
+            WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshotStore.widgetKind)
+            reloadVariantWidgets()
+        }
     }
 }

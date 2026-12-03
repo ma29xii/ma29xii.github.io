@@ -64,7 +64,7 @@ private struct FoodPlanContent: View {
     let planTomorrow: Bool
     @Environment(\.modelContext) private var context
     @Environment(DataHub.self) private var hub: DataHub?
-    @Query(sort: \FoodPlanItem.createdAt) private var items: [FoodPlanItem]
+    @Query private var items: [FoodPlanItem]
     @AppStorage(MealPlanSettings.mealsKey) private var mealsPerDay = MealPlanSettings.defaultMeals
     @AppStorage(CoachProviders.consentKey) private var externalConsent = false
     @AppStorage("forma.birthYear") private var birthYear = 0
@@ -84,6 +84,9 @@ private struct FoodPlanContent: View {
     init(planTomorrow: Bool, startInShopping: Bool = false) {
         self.planTomorrow = planTomorrow
         _mode = State(initialValue: startInShopping ? .shopping : .plan)
+        // Plan und Einkauf betreffen heute und später; eine Woche Rückblick für gestern erledigte Einträge.
+        let from = Calendar.forma.date(byAdding: .day, value: -7, to: Calendar.forma.startOfDay(for: .now)) ?? .distantPast
+        _items = Query(filter: #Predicate<FoodPlanItem> { $0.day >= from }, sort: \FoodPlanItem.createdAt)
     }
 
     var body: some View {

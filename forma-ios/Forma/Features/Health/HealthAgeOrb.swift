@@ -51,19 +51,25 @@ struct AgeOrb: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var isVisible = false
     @State private var motion = OrbMotion()
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     let mood: OrbMood
 
     var body: some View {
         let paused = reduceMotion || scenePhase != .active || !isVisible
+        let tilting = !paused && !lowPower
         let mood = mood
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: paused)) { tick in
-            let tilt = paused ? Tilt() : motion.offset(at: tick.date)
+        // Energiesparmodus: halbe Bildrate und keine Neigung (Sensor aus).
+        TimelineView(.animation(minimumInterval: lowPower ? 1.0 / 15 : 1.0 / 30, paused: paused)) { tick in
+            let tilt = tilting ? motion.offset(at: tick.date) : Tilt()
             let time = paused ? 0 : tick.date.timeIntervalSinceReferenceDate
             Canvas { context, size in
                 Self.draw(in: context, size: size, mood: mood, tilt: tilt, time: time, live: !paused)
             }
         }
-        .onChange(of: paused, initial: true) { motion.setActive(!paused) }
+        .onChange(of: tilting, initial: true) { motion.setActive(tilting) }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
         .onScrollVisibilityChange(threshold: 0.15) { isVisible = $0 }
         .accessibilityHidden(true)
     }

@@ -120,7 +120,7 @@ struct PlusCaffeineSheet: View {
 
     private var bedtime: Date? {
         let plan = SleepPlanner.load(in: FoodSettings.store(isSample: hub.isSample))
-        return plan.nextWindow(after: .now, sleepNeed: hub.sleepNeed(for: plan).duration)?.bed
+        return plan.nextWindow(after: .now, sleepNeed: hub.sleepNeed(for: plan).tonight)?.bed
     }
 
     private var today: Double {

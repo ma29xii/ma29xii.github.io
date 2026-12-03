@@ -53,9 +53,10 @@ struct RingDetailView: View {
         }
         if kind == .sleep, let night = day.sleep, night.asleep > 0,
            let need = ScoreEngine.measuredNeedForLastNight(on: day.date, history: snapshot.history) {
-            SleepScoreBreakdownCard(night: night, need: need)
+            SleepScoreBreakdownCard(night: night, need: need, napCredit: ScoreEngine.napCredit(day.napSeconds ?? 0))
         }
         if kind == .sleep {
+            RecoveryTimeCard()
             SleepNapCard(day: day.date)
             AlcoholEffectCard()
             SleepPlanCard()
@@ -469,6 +470,38 @@ private struct RingMetricSparkline: View {
 private struct SleepTimeline: View {
     let night: SleepNight
     @ScaledMetric(relativeTo: .caption) private var laneHeight = 26.0
+    @State private var picked: ChartScrubSegment?
+
+    private var scrubSegments: [ChartScrubSegment] {
+        night.segments.filter { night.hasStages || $0.stage != .awake }.map {
+            ChartScrubSegment(start: $0.start, end: $0.end, title: $0.stage == .unspecified ? "Schlaf" : $0.stage.title)
+        }
+    }
+
+    /// Halten und ziehen wählt den Abschnitt unter dem Finger (Segment statt Punkt); kurzes Wischen scrollt weiter.
+    private var scrubLayer: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Color.clear.contentShape(Rectangle())
+                if let picked, night.inBed > 0 {
+                    Rectangle().fill(Theme.textTertiary).frame(width: 1)
+                        .offset(x: geo.size.width * min(1, max(0, picked.middle.timeIntervalSince(night.start) / night.inBed)))
+                }
+            }
+            .gesture(
+                LongPressGesture(minimumDuration: 0.15)
+                    .sequenced(before: DragGesture(minimumDistance: 0))
+                    .onChanged { value in
+                        guard case .second(true, let drag?) = value, night.inBed > 0, geo.size.width > 0 else { return }
+                        let share = min(1, max(0, drag.location.x / geo.size.width))
+                        let target = night.start.addingTimeInterval(night.inBed * share)
+                        picked = ChartScrubRules.segment(at: target, in: scrubSegments)
+                    }
+                    .onEnded { _ in picked = nil })
+        }
+        .sensoryFeedback(.selection, trigger: picked?.start)
+        .accessibilityHidden(true)
+    }
 
     var body: some View {
         let stages: [SleepNight.Stage] = night.hasStages ? night.recordedStages : [.awake, .unspecified]
@@ -500,8 +533,15 @@ private struct SleepTimeline: View {
                         }
                     }
                 }
+                .overlay { scrubLayer }
             }
             .frame(height: CGFloat(stages.count) * laneHeight)
+            if let picked {
+                Text(ChartScrubRules.segmentLabel(picked))
+                    .font(.formaCaptionStrong).foregroundStyle(Theme.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityHidden(true)
+            }
             HStack {
                 Text(Format.clock(night.start))
                     .formaNumberTransition(night.start.timeIntervalSinceReferenceDate)

@@ -28,6 +28,8 @@ struct CoachView: View {
     @State private var showVoiceDenied = false
     /// Ein erkannter Eintrag („Wasser 500“), der auf „Speichern“ wartet.
     @State private var pendingEntry: QuickEntry?
+    @State private var pendingDelete: CoachDelete.Target?
+    @State private var reviewSpan: PeriodReview.Span?
     @State private var savedEntries = 0
     /// Der Kontext-Chip (Seite hinter dem Coach); entfernbar.
     @State private var contextOn = true
@@ -79,6 +81,13 @@ struct CoachView: View {
                            WeekPlanText.isRequest(last.text), model.messages.last?.role != .user {
                             WeekPlanTile(recovery: context.recoveryAvailable ? context.scores.recovery : nil,
                                          sleepDebtHours: (context.sleepDebt ?? 0) / 3600, historyDays: context.history.count)
+                        }
+                        if let span = reviewSpan { PeriodReviewCard(span: span) }
+                        if let target = pendingDelete {
+                            CoachDeleteCard(target: target) { note in
+                                pendingDelete = nil
+                                model.messages.append(ChatMessage(role: .coach, text: note, localOnly: true))
+                            }
                         }
                         if let entry = pendingEntry, case .meal(let items) = entry, online {
                             MealEstimateCard(
@@ -161,6 +170,7 @@ struct CoachView: View {
                 keyConfigured = CoachProviders.hasConfiguredKey
                 cameFrom = app.selectedTab
                 voice.onUtterance = { send($0) }
+                consumeReview()
                 if hub.isSample && model.messages.isEmpty {
                     let example = "Wann soll ich ins Bett?"
                     model.messages = [
@@ -217,6 +227,7 @@ struct CoachView: View {
             }
             .formaHaptic(.success, trigger: savedEntries)
             .onChange(of: app.coachPrompt) { _, _ in consumePrompt() }
+            .onChange(of: app.requestedReview) { _, _ in consumeReview() }
         }
     }
 
@@ -263,6 +274,13 @@ struct CoachView: View {
             input: $input, attachments: $attachments, photosLoading: $photosLoading, focus: $inputFocused,
             isBusy: model.isBusy, onSend: { send(input) }, onStop: { model.cancel(question: lastQuestionID) },
             onVoice: startCall)
+    }
+
+    /// Rückblick aus dem Dock-„+“: wie die getippte Bitte, lokal.
+    private func consumeReview() {
+        guard let span = app.requestedReview else { return }
+        app.requestedReview = nil
+        send(span.question)
     }
 
     private func consumePrompt() {
@@ -420,6 +438,26 @@ struct CoachView: View {
         let photos = attachments
         guard !typed.isEmpty || !photos.isEmpty, !model.isBusy, !photosLoading else { return }
         let text = typed.isEmpty ? "Schau dir das bitte an." : typed
+        reviewSpan = nil
+        // Rückblick, Löschen und Rückfragen sind Bitten an die App: lokal, nichts wird gesendet.
+        if photos.isEmpty {
+            let delete = CoachDelete.request(text)
+            let span = PeriodReview.request(text)
+            let ask = CoachClarify.question(for: text)
+            if delete.isDelete || span != nil || ask != nil {
+                input = ""
+                pendingEntry = nil
+                pendingDelete = nil
+                reviewSpan = span
+                model.messages.append(ChatMessage(role: .user, text: text, localOnly: true))
+                if delete.isDelete {
+                    if let target = delete.target { pendingDelete = target } else { appendInstant(CoachDelete.clarification) }
+                } else if let ask {
+                    appendInstant(ask)
+                }
+                return
+            }
+        }
         // „Wasser 500“, „Gewicht 82,4“, „Kaffee“: ein Eintrag, kein Gespräch. Erst nach „Speichern“ wird er eingetragen.
         if photos.isEmpty, let entry = QuickEntry.parse(text) {
             input = ""

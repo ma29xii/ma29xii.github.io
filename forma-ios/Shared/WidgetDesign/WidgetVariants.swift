@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 /// Platz, den ein Widget belegt (Punkte, iPhone 17 Pro).
 enum WidgetSlot: String, CaseIterable, Sendable {
@@ -25,6 +26,16 @@ enum WidgetSlot: String, CaseIterable, Sendable {
     }
 
     var isLock: Bool { self == .lockCircular || self == .lockRectangular }
+
+    var family: WidgetFamily {
+        switch self {
+        case .small: .systemSmall
+        case .medium: .systemMedium
+        case .large: .systemLarge
+        case .lockCircular: .accessoryCircular
+        case .lockRectangular: .accessoryRectangular
+        }
+    }
 }
 
 /// Die Entwürfe. Der Rohwert ist der Schlüssel für die spätere Wahl (Widget-Konfigurator oder Einstellung).
@@ -67,35 +78,43 @@ enum WidgetVariant: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Schlüssel des Widgets (App und Widget brauchen ihn gleich, zum Neuladen).
+    var widgetKind: String { "com.ma29xii.forma.variant.\(rawValue)" }
+
+    /// Ein Satz für die Widget-Galerie.
+    var summary: String {
+        switch self {
+        case .smallRing: "Recovery als Ring mit Zahl und Wort."
+        case .smallTriple: "Recovery, Schlaf und Strain als drei Ringe."
+        case .smallBed: "Bettzeit, Restzeit und Schlaf der letzten Nacht."
+        case .mediumStatus: "Drei Ringe, Zahlen und die Coach-Zeile."
+        case .mediumFood: "Kalorien übrig und Wasser."
+        case .mediumMood: "Stimmung in fünf Stufen."
+        case .largeOverview: "Das ganze Tagesbild auf einen Blick."
+        case .largeMuscles: "Muskelerholung und das heutige Training."
+        case .largeFlow: "Der Tag als Zeitleiste mit den drei Werten."
+        case .lockRing: "Recovery als Ring."
+        case .lockTriple: "Drei Ringe, einfarbig."
+        case .lockFood: "Kalorien-Rest als Ring."
+        case .lockBars: "Recovery, Schlaf und Strain als Balken."
+        case .lockCoach: "Die Coach-Zeile."
+        case .lockEvening: "Bettzeit, Kalorien und Wasser am Abend."
+        }
+    }
+
+    /// Anzeigename in der Widget-Galerie, z. B. „Klein · Ring“.
+    var galleryName: String { "\(slot.title) · \(title.dropFirst(4))" }
+
     static func variants(in slot: WidgetSlot) -> [WidgetVariant] { allCases.filter { $0.slot == slot } }
 }
 
-/// Eine Variante in ihrer Widget-Größe samt Grund. Dieselbe Ansicht nutzt später das echte Widget.
-struct WidgetVariantCanvas: View {
+/// Der Inhalt einer Variante ohne Rahmen und Grund; das echte Widget setzt beides selbst (`containerBackground`).
+struct WidgetVariantBody: View {
     let variant: WidgetVariant
     let day: WidgetDay
-    let scheme: ColorScheme
-    var palette: WidgetPalette = .standard
+    let theme: WidgetVariantTheme
 
     var body: some View {
-        let slot = variant.slot
-        let theme = WidgetVariantTheme(palette: palette, scheme: scheme, mono: slot.isLock)
-        content(theme)
-            .foregroundStyle(theme.ink)
-            .padding(slot.isLock ? 8 : 16)
-            .frame(width: slot.size.width, height: slot.size.height)
-            .background {
-                if slot.isLock {
-                    theme.ink.opacity(0.10)
-                } else {
-                    theme.background(tint: theme.recovery(day.recovery))
-                }
-            }
-            .clipShape(slot.isLock ? AnyShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                    : AnyShape(RoundedRectangle(cornerRadius: 24, style: .continuous)))
-    }
-
-    @ViewBuilder private func content(_ theme: WidgetVariantTheme) -> some View {
         switch variant {
         case .smallRing: SmallRingVariant(day: day, theme: theme)
         case .smallTriple: SmallTripleVariant(day: day, theme: theme)
@@ -113,6 +132,32 @@ struct WidgetVariantCanvas: View {
         case .lockCoach: LockCoachVariant(day: day, theme: theme)
         case .lockEvening: LockEveningVariant(day: day, theme: theme)
         }
+    }
+}
+
+/// Eine Variante in ihrer Widget-Größe samt Grund (für Schnappschüsse und Vorschau).
+struct WidgetVariantCanvas: View {
+    let variant: WidgetVariant
+    let day: WidgetDay
+    let scheme: ColorScheme
+    var palette: WidgetPalette = .standard
+
+    var body: some View {
+        let slot = variant.slot
+        let theme = WidgetVariantTheme(palette: palette, scheme: scheme, mono: slot.isLock)
+        WidgetVariantBody(variant: variant, day: day, theme: theme)
+            .foregroundStyle(theme.ink)
+            .padding(slot.isLock ? 8 : 16)
+            .frame(width: slot.size.width, height: slot.size.height)
+            .background {
+                if slot.isLock {
+                    theme.ink.opacity(0.10)
+                } else {
+                    theme.background(tint: theme.recovery(day.recovery))
+                }
+            }
+            .clipShape(slot.isLock ? AnyShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    : AnyShape(RoundedRectangle(cornerRadius: 24, style: .continuous)))
     }
 }
 

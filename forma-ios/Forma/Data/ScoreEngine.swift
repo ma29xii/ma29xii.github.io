@@ -36,8 +36,9 @@ enum ScoreEngine {
     }
 
     /// Schlafwert: Dauer gegen Bedarf (60 %), Effizienz (20 %), Tief- und REM-Anteil (20 %).
-    static func sleepScore(_ night: SleepNight?, need: TimeInterval) -> Int {
-        guard let night, let breakdown = SleepScoreBreakdown.make(night, need: need) else { return 0 }
+    /// Nickerchen des Tages zählen als Gutschrift im Dauer-Anteil (`napCredit`), nie für Effizienz oder Phasen.
+    static func sleepScore(_ night: SleepNight?, need: TimeInterval, napCredit: TimeInterval = 0) -> Int {
+        guard let night, let breakdown = SleepScoreBreakdown.make(night, need: need, napCredit: napCredit) else { return 0 }
         return breakdown.total
     }
 
@@ -48,7 +49,7 @@ enum ScoreEngine {
         if let rhr = today.restingHR, let b = baseline(for: \.restingHR, today: today, history: history) { score -= 7 * clampZ(b.z(rhr)) }
         if let resp = today.respiratoryRate, let b = baseline(for: \.respiratoryRate, today: today, history: history) { score -= 4 * clampZ(b.z(resp)) }
         if sleepScore > 0 { score += 0.25 * Double(sleepScore - 70) }
-        return Int(score.rounded()).clamped(1, 99)
+        return Int(finite: score).clamped(1, 99)
     }
 
     /// Belastung: aktive Energie und Trainingszeit, gesättigt gegen 100.
@@ -66,8 +67,9 @@ enum ScoreEngine {
         return 10...25
     }
 
-    /// Schlafbedarf: Grundbedarf + Belastung von heute + Abbau der Schuld. Nickerchen senken den Bedarf nicht
-    /// (07-studien.md, K: Ein Nickerchen ersetzt keine Nacht), sie zählen nur in der Schlafschuld.
+    /// Schlafbedarf: Grundbedarf + Belastung von heute + Abbau der Schuld. Nickerchen senken den Grundbedarf nicht
+    /// (07-studien.md, K: Ein Nickerchen ersetzt keine Nacht), sie mindern die Schuld und damit den Zuschlag (`debtExtra`),
+    /// und sie zählen als Gutschrift im Dauer-Anteil des Schlafwerts.
     static func sleepNeed(strain: Int, debt: TimeInterval, base: TimeInterval = 7.75 * 3600) -> TimeInterval {
         base + Double(strain) * 18 + debtExtra(debt)
     }
@@ -177,7 +179,7 @@ enum ScoreEngine {
         // Die vergangene Nacht wird am Bedarf von *gestern* gemessen – sonst ändert sich ihr Wert,
         // nur weil du heute trainierst (Codex R-02-09/A-13).
         let sleepValue = measuredNeedForLastNight(on: today.date, history: history)
-            .map { sleepScore(today.sleep, need: $0) } ?? 0
+            .map { sleepScore(today.sleep, need: $0, napCredit: napCredit(today.napSeconds ?? 0)) } ?? 0
         let rec = recovery(today: today, history: history, sleepScore: sleepValue)
         let hour = Double(Calendar.forma.component(.hour, from: now))
         let dayFatigue = max(0, hour - 8) * 1.4

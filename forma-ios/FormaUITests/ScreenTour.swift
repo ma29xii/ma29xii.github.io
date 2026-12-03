@@ -42,6 +42,9 @@ final class ScreenTour: XCTestCase {
 
     /// Die Tab-Leiste minimiert sich beim Scrollen (iOS 26). Erst ausklappen, dann wechseln.
     private func tab(_ name: String) {
+        // Eigene Mini-Leiste mit festen Kennungen („tab.today“); die System-Leiste ist ausgeblendet.
+        let dockTab = app.buttons["tab.\(name.lowercased())"]
+        if dockTab.waitForExistence(timeout: 2), dockTab.isHittable { dockTab.tap(); sleep(1); return }
         let target = app.tabBars.buttons[name]
         if !(target.exists && target.isHittable) {
             let minimized = app.tabBars.buttons.firstMatch

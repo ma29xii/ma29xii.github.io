@@ -26,27 +26,42 @@ struct WeightPoint: Equatable, Sendable {
 
 /// Zweite Datenquelle: füllt nur Reihen, die Google Health für einen Tag nicht geliefert hat.
 enum HealthKitOverlay {
-    static func fill(_ base: [DayMetrics], with extra: [DayMetrics]) -> [DayMetrics] {
+    /// Google ist Standard, Apple füllt Lücken. Für Gruppen in `appleFirst` gilt es umgekehrt.
+    /// Training aus beiden Quellen wird zusammengeführt; dieselbe Einheit zählt nur einmal.
+    static func fill(_ base: [DayMetrics], with extra: [DayMetrics], appleFirst: Set<MetricGroup> = []) -> [DayMetrics] {
         guard !extra.isEmpty else { return base }
         var byDate = Dictionary(base.map { ($0.date, $0) }, uniquingKeysWith: { _, last in last })
+        func pick<T>(_ group: MetricGroup, _ google: T?, _ apple: T?) -> T? {
+            appleFirst.contains(group) ? (apple ?? google) : (google ?? apple)
+        }
         for add in extra {
             guard var day = byDate[add.date] else {
                 byDate[add.date] = add
                 continue
             }
-            day.hrv = day.hrv ?? add.hrv
-            day.restingHR = day.restingHR ?? add.restingHR
-            day.respiratoryRate = day.respiratoryRate ?? add.respiratoryRate
-            day.spo2 = day.spo2 ?? add.spo2
-            day.vo2max = day.vo2max ?? add.vo2max
-            day.steps = day.steps ?? add.steps
-            day.activeEnergy = day.activeEnergy ?? add.activeEnergy
-            day.skinTemperature = day.skinTemperature ?? add.skinTemperature
-            day.sleep = day.sleep ?? add.sleep
-            if day.workouts.isEmpty { day.workouts = add.workouts }
+            day.hrv = pick(.heart, day.hrv, add.hrv)
+            day.restingHR = pick(.heart, day.restingHR, add.restingHR)
+            day.respiratoryRate = pick(.heart, day.respiratoryRate, add.respiratoryRate)
+            day.spo2 = pick(.heart, day.spo2, add.spo2)
+            day.vo2max = pick(.body, day.vo2max, add.vo2max)
+            day.skinTemperature = pick(.body, day.skinTemperature, add.skinTemperature)
+            day.steps = pick(.activity, day.steps, add.steps)
+            day.activeEnergy = pick(.activity, day.activeEnergy, add.activeEnergy)
+            day.sleep = pick(.sleep, day.sleep, add.sleep)
+            day.workouts = mergedWorkouts(day.workouts, add.workouts, appleFirst: appleFirst.contains(.activity))
             byDate[add.date] = day
         }
         return byDate.values.sorted { $0.date < $1.date }
+    }
+
+    /// Dieselbe Einheit aus zwei Quellen (z. B. Hevy über Apple Health und Google): gleiche Zeit, egal welche Art.
+    static func mergedWorkouts(_ google: [WorkoutSummary], _ apple: [WorkoutSummary], appleFirst: Bool) -> [WorkoutSummary] {
+        let (first, second) = appleFirst ? (apple, google) : (google, apple)
+        var result = first
+        for workout in second where !result.contains(where: { workout.isSameSession(as: $0) }) {
+            result.append(workout)
+        }
+        return result.sorted { $0.start < $1.start }
     }
 }
 

@@ -5,7 +5,8 @@ struct SleepPlanCard: View {
 
     var body: some View {
         SleepPlanLink(store: FoodSettings.store(isSample: hub.isSample),
-                      sleepNeed: hub.measuredSleepNeed)
+                      sleepNeed: hub.measuredSleepNeed,
+                      napCredit: ScoreEngine.napCredit(hub.today.napSeconds ?? 0))
             .id(hub.isSample)
     }
 }
@@ -15,8 +16,10 @@ private struct SleepPlanLink: View {
     let store: UserDefaults
     let fallback: SleepPlanner
     let sleepNeed: TimeInterval?
+    let napCredit: TimeInterval
 
-    init(store: UserDefaults, sleepNeed: TimeInterval?) {
+    init(store: UserDefaults, sleepNeed: TimeInterval?, napCredit: TimeInterval = 0) {
+        self.napCredit = napCredit
         _savedPlan = AppStorage(wrappedValue: Data(), SleepPlanner.storageKey, store: store)
         self.store = store
         fallback = SleepPlanner.fallback(in: store)
@@ -26,14 +29,13 @@ private struct SleepPlanLink: View {
     var body: some View {
         TimelineView(.everyMinute) { context in
             let plan = SleepPlanner.restore(savedPlan, fallback: fallback)
-            let need = plan.need(measured: sleepNeed)
-            let window = plan.nextWindow(after: context.date, sleepNeed: need.duration)
+            let need = plan.need(measured: sleepNeed, napCredit: napCredit)
+            let window = plan.nextWindow(after: context.date, sleepNeed: need.tonight)
             let wake = window?.wake ?? plan.nextWake(after: context.date)
             NavigationLink {
                 SleepPlanView(store: store)
             } label: {
-                SleepPlanSummary(title: "Schlafplan", window: window, calendar: .forma, wake: wake,
-                                 badge: need.tier.badge)
+                SleepPlanCountdown(window: window, wake: wake, badge: need.tier.badge, now: context.date)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

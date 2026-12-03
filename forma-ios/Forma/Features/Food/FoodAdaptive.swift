@@ -68,6 +68,16 @@ enum FoodAdaptive {
                         loggedDays: totals.count, weighIns: valid.count)
     }
 
+    /// Geglätteter Gewichtsverlauf (gleiche Glättung wie in der Bedarfsrechnung), aufsteigend nach Datum.
+    nonisolated static func trendSeries(_ weights: [(date: Date, kg: Double)]) -> [(date: Date, kg: Double)] {
+        let sorted = weights.filter { $0.kg.isFinite && $0.kg > 0 }.sorted { $0.date < $1.date }
+        guard var trend = sorted.first?.kg else { return [] }
+        return sorted.map { item in
+            trend += smoothing * (item.kg - trend)
+            return (date: item.date, kg: trend)
+        }
+    }
+
     /// Eigene Wiegungen (Waage, manuell) und Apple Health gemischt; pro Tag gewinnt die eigene Wiegung.
     static func merged(manual: [(date: Date, kg: Double)], healthKit: [(date: Date, kg: Double)],
                        calendar: Calendar = .forma) -> [(date: Date, kg: Double)] {

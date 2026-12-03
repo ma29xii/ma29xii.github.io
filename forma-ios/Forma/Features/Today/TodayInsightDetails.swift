@@ -81,9 +81,14 @@ private struct StrainPathDetail: View {
     let path: [InsightDay<StrainInsight>]
     let end: Date
     let tint: Color
+    @State private var scrub: Date?
 
     var body: some View {
-        let selected: Date? = nil  // A4: keine Tagesauswahl im Diagramm
+        let selected = scrub.flatMap { target in
+            ChartScrubRules.nearest(to: target, in: path.filter { $0.value != nil }, maxDistance: 86_400) {
+                insightDayCenter($0.date)
+            }?.date
+        }
         let date = selected ?? end
         let value = path.first { $0.date == date }?.value
         InsightPage(title: "Belastungspfad") {
@@ -150,11 +155,16 @@ private struct StrainPathDetail: View {
                     .symbolSize(point.date == selected ? 45 : 11)
                     .foregroundStyle(Theme.textSecondary)
             }
-            if let selected { insightSelectionRule(selected) }
         }
         .insightDateAxis(from: start, through: end, stride: 7)
         .chartYScale(domain: 0.0...100.0)
         .chartYAxis { insightScale([0, 50, 100]) }
+        .chartScrub(selection: $scrub, snapped: selected.map(insightDayCenter),
+                    text: selected.flatMap { day in
+                        path.first { $0.date == day }?.value.map {
+                            ChartScrubRules.dayLabel(day, "7 T. \(Format.number($0.short.mean, decimals: 1)) · 28 T. \(Format.number($0.long.mean, decimals: 1))")
+                        }
+                    })
         .frame(height: 168)
         .accessibilityLabel("Strain im Vergleich über 7 und 28 Tage")
         .accessibilityIdentifier("strain.path.chart")
@@ -178,9 +188,14 @@ struct SleepConsistencyLink: View {
 private struct SleepConsistencyDetail: View {
     let result: SleepConsistency
     let end: Date
+    @State private var scrub: Date?
 
     var body: some View {
-        let selected: Date? = nil  // A4: keine Tagesauswahl im Diagramm
+        let selected = scrub.flatMap { target in
+            ChartScrubRules.nearest(to: target, in: result.nights.filter { $0.value != nil }, maxDistance: 86_400) {
+                insightDayCenter($0.date)
+            }?.date
+        }
         let times = result.nights.first { $0.date == selected }?.value
         InsightPage(title: "Schlafkonstanz") {
             DashboardCard {
@@ -236,7 +251,6 @@ private struct SleepConsistencyDetail: View {
                         .accessibilityValue(Format.clock(times.end))
                 }
             }
-            if let selected { insightSelectionRule(selected) }
         }
         .insightDateAxis(from: start, through: end, stride: 3)
         .chartYScale(domain: 0...1440)
@@ -251,6 +265,12 @@ private struct SleepConsistencyDetail: View {
                 }
             }
         }
+        .chartScrub(selection: $scrub, snapped: selected.map(insightDayCenter),
+                    text: selected.flatMap { day in
+                        result.nights.first { $0.date == day }?.value.map {
+                            ChartScrubRules.dayLabel(day, "\(Format.clock($0.start)) – \(Format.clock($0.end))")
+                        }
+                    })
         .frame(height: 168)
         .accessibilityLabel("Bett- und Aufwachzeiten über 14 Nächte")
         .accessibilityIdentifier("sleep.consistency.chart")
@@ -263,11 +283,16 @@ private struct SleepConsistencyDetail: View {
 struct StressTrendCard: View {
     let end: Date
     let history: [DayMetrics]
+    @State private var scrub: Date?
 
     var body: some View {
-        let selected: Date? = nil  // A4: keine Tagesauswahl im Diagramm
-        let date = selected ?? end
         let trend = StressInsight.trend(endingAt: end, history: InsightHistory(history))
+        let selected = scrub.flatMap { target in
+            ChartScrubRules.nearest(to: target, in: trend.filter { $0.value != nil }, maxDistance: 86_400) {
+                insightDayCenter($0.date)
+            }?.date
+        }
+        let date = selected ?? end
         let value = trend.first { $0.date == date }?.value
         VStack(alignment: .leading, spacing: Space.s2) {
             DashboardHeading(title: "Langzeit-Stress")
@@ -303,11 +328,16 @@ struct StressTrendCard: View {
                     .symbolSize(point.date == selected ? 45 : 11)
                     .foregroundStyle(Theme.younger)
             }
-            if let selected { insightSelectionRule(selected) }
         }
         .insightDateAxis(from: start, through: end, stride: 7)
         .chartYScale(domain: 0.0...3.0)
         .chartYAxis { insightScale([0, 1, 2, 3]) }
+        .chartScrub(selection: $scrub, snapped: selected.map(insightDayCenter),
+                    text: selected.flatMap { day in
+                        trend.first { $0.date == day }?.value.map {
+                            ChartScrubRules.dayLabel(day, "\(Format.number($0.mean, decimals: 1)) von 3")
+                        }
+                    })
         .frame(height: 168)
         .accessibilityLabel("Geschätzter Stress als gleitender Schnitt über 7 Tage")
         .accessibilityIdentifier("stress.trend.chart")

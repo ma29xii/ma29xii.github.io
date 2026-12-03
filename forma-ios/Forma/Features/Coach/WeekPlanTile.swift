@@ -20,7 +20,7 @@ struct WeekPlanTile: View {
     }
 
     var body: some View {
-        WeekPlanCard(plan: plan, onConnectCalendar: busy == nil && !isLoading ? { Task { await load(ask: true) } } : nil)
+        WeekPlanColumns(plan: plan, onConnectCalendar: busy == nil && !isLoading ? { Task { await load(ask: true) } } : nil)
             .task { if calendarOn { await load(ask: false) } }
     }
 

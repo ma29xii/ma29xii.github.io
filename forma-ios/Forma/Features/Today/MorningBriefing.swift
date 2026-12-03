@@ -16,18 +16,21 @@ struct MorningBriefing: Identifiable {
 }
 
 struct MorningBriefingTile: View {
+    let snapshot: DashboardDay
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
             DashboardCard {
-                HStack(spacing: Space.s3) {
-                    Image(systemName: TodayTile.morningBriefing.systemImage)
-                        .font(.title2)
+                VStack(alignment: .leading, spacing: Space.s3) {
+                    Label(TodayTile.morningBriefing.title, systemImage: TodayTile.morningBriefing.systemImage)
+                        .font(.formaCaptionStrong)
                         .foregroundStyle(Theme.warning)
-                        .frame(width: 28)
-                        .accessibilityHidden(true)
-                    DashboardHeading(title: TodayTile.morningBriefing.title)
+                    Text("Guten Morgen. " + TodayInsight.sentence(for: snapshot))
+                        .font(.formaRowTitle)
+                        .foregroundStyle(Theme.textPrimary)
+                        .multilineTextAlignment(.leading)
+                    RingChips(snapshot: snapshot)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .padding(Space.card)

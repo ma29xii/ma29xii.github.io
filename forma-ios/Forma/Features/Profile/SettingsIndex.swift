@@ -67,6 +67,7 @@ enum SettingsID {
     static let ringLayout = "general.ringLayout"
     static let lastUpdate = "sources.lastUpdate"
     static let dayMode = "general.dayMode"
+    static let hevy = "coach.hevy"
 }
 
 struct SettingsEntry: Equatable, Identifiable, Sendable {
@@ -124,7 +125,9 @@ enum SettingsIndex {
         .init(id: SettingsID.dayMode, title: "Modus", section: .general,
               keywords: ["Aktiv", "Urlaub", "Krank", "Pause"]),
         .init(id: SettingsID.lastUpdate, title: "Zuletzt aktualisiert", section: .sources,
-              keywords: ["Abruf", "Sync", "Stand"])
+              keywords: ["Abruf", "Sync", "Stand"]),
+        .init(id: SettingsID.hevy, title: "Hevy", section: .coach,
+              keywords: ["Verbinden", "Import", "Training", "Krafttraining", "Schlüssel"])
     ]
 
     static func entries(in section: SettingsSection) -> [SettingsEntry] {

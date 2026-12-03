@@ -26,4 +26,6 @@
 
 Nicht geprüft: nichts davon lief auf einem Gerät.
 
-6. **Oberfläche:** Einstellungen → Datenquelle zeigt „Apple Health verbinden“ nur bei freigeschaltetem Build, sonst den Hinweis „nicht freigeschaltet“.
+6. **Oberfläche:** Einstellungen → Datenquellen hat einen eigenen Abschnitt „Apple Health“ (unabhängig von Google): Status, letzter Abgleich, Verbinden, Abgleichen, Trennen und ein Fehlerhinweis. Ohne Freischaltung steht dort „nicht freigeschaltet“ mit Verweis auf diese Datei; es wird nichts angefragt. Verbunden wird erst auf Tipp (vorher las die App beim Öffnen von selbst). „Trennen“ stoppt nur das Lesen in Forma; die iOS-Freigabe nimmst du in iOS → Einstellungen → Health → Datenzugriff zurück.
+7. **Vorrang:** Abschnitt „Vorrang“ erscheint, sobald Apple Health verbunden ist: je Gruppe (Schlaf, Herz und Atmung, Aktivität und Training, Körper) Google oder Apple zuerst; die andere Quelle füllt Lücken.
+8. **Hevy:** Hevy schreibt Trainings in Apple Health (laut Hevy-Funktion, nicht auf diesem Gerät geprüft). Sie kommen als Krafttraining. Training aus Apple und Google wird zusammengeführt; gleiche Zeit (Start und Ende je ±5 Minuten) zählt einmal, auch bei anderer Art. Gegen Forma-eigene Einheiten gilt die bestehende Dublettenprüfung (`isDuplicate`).

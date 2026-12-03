@@ -145,7 +145,7 @@ private struct ConfettiBurst: View {
     private static let count = 42
 
     var body: some View {
-        TimelineView(.animation(paused: done)) { tick in
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: done)) { tick in
             let t = tick.date.timeIntervalSince(start)
             Canvas { context, size in
                 guard t < Self.duration else { return }

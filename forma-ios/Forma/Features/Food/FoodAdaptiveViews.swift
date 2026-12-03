@@ -5,7 +5,7 @@ import SwiftUI
 struct FoodAdaptiveSection: View {
     @Environment(DataHub.self) private var hub
     @Query private var entries: [FoodEntry]
-    @Query(sort: \FoodWeightEntry.date) private var weights: [FoodWeightEntry]
+    @Query private var weights: [FoodWeightEntry]
     @AppStorage(FoodSettings.adaptiveTargetKey) private var adaptiveTarget = 0.0
     @AppStorage(FoodSettings.adaptiveAppliedKey) private var appliedAt = 0.0
     @AppStorage(FoodSettings.weeklyGoalKey) private var weeklyGoal = 0.0
@@ -13,6 +13,8 @@ struct FoodAdaptiveSection: View {
     init() {
         let start = Calendar.forma.date(byAdding: .day, value: -FoodAdaptive.windowDays, to: Date.now.startOfDay) ?? .distantPast
         _entries = Query(filter: #Predicate<FoodEntry> { $0.date >= start })
+        // Die Rechnung schaut nur in dasselbe Fenster zurück.
+        _weights = Query(filter: #Predicate<FoodWeightEntry> { $0.date >= start }, sort: \FoodWeightEntry.date)
     }
 
     private struct Goal: Identifiable {

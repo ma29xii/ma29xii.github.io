@@ -77,11 +77,32 @@ struct CoachStartPanel: View {
                     chip(question) { onAsk(question) }
                 }
                 chip("Essensplan für morgen", action: onMealPlan).accessibilityIdentifier("coach.mealplan")
+                reviewMenu
             }
             .padding(.horizontal, Space.page)
         }
         // Bis zum Rand scrollen, obwohl der Inhalt links eingerückt ist.
         .padding(.horizontal, -Space.page)
+    }
+
+    /// Einstieg in die Rückblicke ohne Tippen: Woche, Monat oder Jahr („Wrapped“). Die Karte kommt wie bei der Frage im Chat.
+    private var reviewMenu: some View {
+        Menu {
+            ForEach(PeriodReview.Span.allCases, id: \.self) { span in
+                Button(span.menuTitle) { onAsk(span.question) }
+                    .accessibilityIdentifier("coach.review.\(span.rawValue)")
+            }
+        } label: {
+            Label("Rückblick", systemImage: "calendar")
+                .font(.formaCaptionStrong)
+                .foregroundStyle(Theme.textPrimary)
+                .padding(.horizontal, Space.s4)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(Theme.card))
+                .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                .contentShape(Capsule())
+        }
+        .accessibilityIdentifier("coach.review")
     }
 
     private func chip(_ title: String, action: @escaping () -> Void) -> some View {

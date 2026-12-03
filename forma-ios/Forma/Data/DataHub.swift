@@ -38,7 +38,43 @@ final class DataHub {
     /// Apple-Health-Werte als zweite Quelle. Sie füllen nur, was Google für einen Tag nicht liefert.
     private(set) var healthKitDays: [DayMetrics] = []
     @ObservationIgnored private let healthKit = HealthKitSource()
-    var longDays: [DayMetrics] { HealthKitOverlay.fill(googleDays, with: isSample ? [] : healthKitDays) }
+    var longDays: [DayMetrics] {
+        HealthKitOverlay.fill(googleDays, with: isSample ? [] : healthKitDays, appleFirst: appleFirst)
+    }
+
+    /// Apple Health wird nur gelesen, wenn du es in den Einstellungen verbunden hast.
+    private(set) var appleHealthEnabled = UserDefaults.standard.bool(forKey: DataHub.appleEnabledKey)
+    private(set) var healthKitLastSync: Date?
+    /// Gruppen, in denen Apple Health Vorrang vor Google Health hat.
+    private(set) var appleFirst = SourcePriority.load()
+    private static let appleEnabledKey = "forma.applehealth.enabled"
+
+    enum AppleHealthStatus: Equatable {
+        case unavailable, disconnected, connected(lastSync: Date?), problem(String)
+    }
+
+    var appleHealth: AppleHealthStatus {
+        guard HealthKitAccess.isEntitled else { return .unavailable }
+        if let issue = healthKitIssue { return .problem(issue) }
+        return appleHealthEnabled ? .connected(lastSync: healthKitLastSync) : .disconnected
+    }
+
+    func setApple(first: Bool, for group: MetricGroup) {
+        if first { appleFirst.insert(group) } else { appleFirst.remove(group) }
+        SourcePriority.save(appleFirst)
+        publishWidgets()
+    }
+
+    /// Trennt nur Apple Health in Forma (iOS-Freigabe bleibt, sie lässt sich nur in iOS-Einstellungen entziehen).
+    func disconnectAppleHealth() {
+        appleHealthEnabled = false
+        UserDefaults.standard.set(false, forKey: Self.appleEnabledKey)
+        healthKitDays = []
+        healthKitWeights = []
+        healthKitLastSync = nil
+        healthKitIssue = nil
+        publishWidgets()
+    }
 
     /// Gewichtsreihe aus Apple Health (21 Tage), älteste zuerst. Leer, solange HealthKit nicht freigegeben ist.
     private(set) var healthKitWeights: [WeightPoint] = []
@@ -79,13 +115,23 @@ final class DataHub {
     }
 
     /// Auf Tipp in den Einstellungen: fragt die Freigabe an (falls nötig) und lädt Apple-Health-Werte.
-    func connectAppleHealth() async { await refreshHealthKit() }
+    func connectAppleHealth() async {
+        guard !isSample, !isUITest, HealthKitAccess.isEntitled else { return }
+        guard await healthKit.authorize() else {
+            healthKitIssue = "Apple Health hat die Freigabe nicht erteilt. Erlaube sie in iOS unter Einstellungen → Health → Datenzugriff."
+            return
+        }
+        appleHealthEnabled = true
+        UserDefaults.standard.set(true, forKey: Self.appleEnabledKey)
+        await refreshHealthKit()
+    }
 
     func refreshHealthKit() async {
-        guard !isSample, !isUITest else { return }
+        guard !isSample, !isUITest, appleHealthEnabled else { return }
         let loaded = await healthKit.load(days: 60, calendar: calendar(), now: now())
         healthKitWeights = await healthKit.weights(days: 21, now: now())
         healthKitIssue = healthKit.issue
+        if healthKit.issue == nil { healthKitLastSync = now() }
         guard loaded != healthKitDays else { return }
         healthKitDays = loaded
         publishWidgets()
@@ -119,7 +165,7 @@ final class DataHub {
     private(set) var notificationIssue: String?
     var syncNote: String? {
         let notes = [localCopyNote, widgetCopyNote, revocationStatus?.notice, syncWarning, notificationIssue, lastBackgroundIssue,
-                     snapshotIssue, healthKitIssue]
+                     snapshotIssue]
             .compactMap { $0 }
         return notes.isEmpty ? nil : notes.joined(separator: " ")
     }
@@ -571,13 +617,16 @@ final class DataHub {
         WidgetBridge.publishWeek(hasWidgetData ? dashboardHistory(recent: days) : [], updatedAt: now(), calendar: calendar(), invalidateTimeline: invalidateTimeline)
         let current = now()
         let sleepPlan = SleepPlanner.load(in: defaults)
-        let need = sleepNeed(for: sleepPlan).duration
+        let needInfo = sleepNeed(for: sleepPlan)
+        let need = needInfo.duration
         WidgetBridge.publishDay(!hasWidgetData ? nil : WidgetBridge.daySnapshot(
             days: days, person: person,
             formaSessions: formaWorkouts.map { (start: $0.start, minutes: $0.duration / 60) },
             sleepNeed: need, bedtime: sleepPlan
-                .nextWindow(after: current, sleepNeed: need, calendar: calendar())?.bed,
+                .nextWindow(after: current, sleepNeed: needInfo.tonight, calendar: calendar())?.bed,
             updatedAt: current, calendar: calendar()))
+        let coach = hasWidgetData ? days.last.map { TodayInsight.sentence(for: DashboardDay(day: $0, history: dashboardHistory(recent: days))) } : nil
+        WidgetBridge.publishExtras(coach.map { WidgetDayExtras(day: calendar().startOfDay(for: current), coach: $0) })
         widgetDeletionPending = !saved && (snapshot == nil || widgetDeletionPending)
         // F5-12: Nur das Löschen ist für dich wichtig; ein verpasstes Update wird beim nächsten Abruf nachgeholt.
         if hasWidgetData && WidgetSnapshotStore.shared.fileURL == nil {
@@ -677,7 +726,8 @@ final class DataHub {
     }
     /// Bedarf samt Stufe für Plan und Erinnerung; rechnet auch ohne Messdaten.
     func sleepNeed(for plan: SleepPlanner) -> SleepPlanner.Need {
-        plan.need(measured: measuredSleepNeed, age: person.age(at: now()))
+        plan.need(measured: measuredSleepNeed, age: person.age(at: now()),
+                  napCredit: ScoreEngine.napCredit(today.napSeconds ?? 0))
     }
     var ringScores: DayScores { scores }
 
@@ -724,12 +774,30 @@ final class DataHub {
         let latestMeasurementDay: CivilDay?
     }
 
-    func backgroundRefresh() async {
-        await syncAndNotify(background: true)
+    @discardableResult
+    func backgroundRefresh() async -> RefreshResult {
+        async let apple: Void = refreshHealthKit()
+        let result = await syncAndNotify(background: true)
+        await apple
+        return result
+    }
+
+    /// Nachtlauf (BGProcessingTask): Apple Health, dann Verlauf nachladen und Lücken füllen, bis die Zeit endet.
+    func backgroundProcessing() async {
+        await refreshHealthKit()
+        startHistoryIfNeeded(generation: generation)
+        await withTaskCancellationHandler {
+            await historyTask?.value
+        } onCancel: {
+            Task { @MainActor in self.historyTask?.cancel() }
+        }
     }
 
     func refreshOnOpen() async {
-        Task { await refreshHealthKit() }
+        // Nicht bei jedem Vordergrundwechsel 60 Tage neu lesen: höchstens alle 5 Minuten.
+        if healthKitLastSync.map({ now().timeIntervalSince($0) > 300 }) ?? true {
+            Task { await refreshHealthKit() }
+        }
         defer { freezeFinishedDays() }
         guard let checked = latestRecentCheck, !isSample else {
             await syncAndNotify(background: false)
@@ -738,7 +806,9 @@ final class DataHub {
         let calendar = calendar()
         let current = now()
         let morning = calendar.date(bySettingHour: 6, minute: 0, second: 0, of: current) ?? current
-        if !calendar.isDate(checked, inSameDayAs: current) || (current >= morning && checked < morning) {
+        let staleAfter: TimeInterval = ProcessInfo.processInfo.isLowPowerModeEnabled ? 2 * 3600 : 30 * 60
+        if !calendar.isDate(checked, inSameDayAs: current) || (current >= morning && checked < morning)
+            || current.timeIntervalSince(checked) > staleAfter {
             await syncAndNotify(background: false)
         } else {
             startHistoryIfNeeded(generation: generation)

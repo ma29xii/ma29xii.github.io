@@ -206,6 +206,9 @@ enum CoachMemory {
     private static let statementPattern =
         #"^ich\s+(?:vertrage\s+(?:kein|keine|keinen|nicht)\b|bin\s+(?:allergisch|laktoseintolerant|glutenintolerant|vegetarier|vegetarierin|veganer|veganerin|vegan|vegetarisch)\b|esse\s+(?:kein|keine|keinen|nie|nur)\b|mag\s+(?:kein|keine|keinen)\b|habe\s+(?:eine\s+|einen\s+)?(?:allergie|unverträglichkeit|intoleranz|verletzung|schmerzen|probleme\s+mit)\b|trainiere\s+(?:immer|nur|meistens)\b|faste\b)"#
 
+    /// Dauerhafte Wünsche an den Coach („Ab jetzt antworte kürzer“). Sie werden als Angabe des Nutzers gemerkt.
+    private static let instructionPattern = #"^(?:ab\s+jetzt|künftig|in\s+zukunft|immer\s+wenn)\b"#
+
     private static func match(_ pattern: String, in text: String) -> NSTextCheckingResult? {
         // Regex pro Aufruf: NSRegularExpression ist nicht überall Sendable, und die Texte sind kurz.
         try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators])
@@ -220,7 +223,7 @@ enum CoachMemory {
             return (fact.isEmpty ? [] : [fact], true)
         }
         let sentences = text.split(whereSeparator: { ".!?".contains($0) }).map { oneLine(String($0)) }
-        let found = sentences.filter { match(statementPattern, in: $0) != nil }.prefix(2).map(tidy)
+        let found = sentences.filter { match(statementPattern, in: $0) != nil || match(instructionPattern, in: $0) != nil }.prefix(2).map(tidy)
         return (found, false)
     }
 

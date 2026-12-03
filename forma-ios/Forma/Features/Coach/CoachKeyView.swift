@@ -54,6 +54,7 @@ struct CoachKeyView: View {
     @State private var status: CoachKeyStore.Status = .none
     @State private var isTesting = false
     @State private var invalid = false
+    @AppStorage(CoachQuiet.key) private var todayComments = CoachQuiet.Level.normal.rawValue
 
     var body: some View {
         Form {
@@ -80,6 +81,12 @@ struct CoachKeyView: View {
                     Button("Entfernen", role: .destructive) { remove() }
                         .accessibilityIdentifier("coachkey.remove")
                 }
+            }
+            Section {
+                Picker("Kommentare auf Today", selection: $todayComments) {
+                    ForEach(CoachQuiet.Level.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .accessibilityIdentifier("coachkey.quiet")
             }
             Section {
                 LabeledContent("Status", value: statusText)

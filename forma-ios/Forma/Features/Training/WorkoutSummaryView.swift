@@ -78,7 +78,7 @@ struct WorkoutSummaryView: View {
                             ForEach(Array(session.sets.sorted { $0.order < $1.order }.enumerated()), id: \.offset) { index, set in
                                 if index > 0 { RowDivider() }
                                 MetricRow(title: set.exerciseName,
-                                          subtitle: set.isWarmup ? "Aufwärmen" : (set.rir >= 0 ? "RIR \(set.rir)" : nil),
+                                          subtitle: set.isWarmup ? "Aufwärmen" : SetNotation.text(rir: set.rir),
                                           value: "\(Format.weight(set.weight, unit: app.weightUnit)) × \(set.reps)")
                             }
                         }

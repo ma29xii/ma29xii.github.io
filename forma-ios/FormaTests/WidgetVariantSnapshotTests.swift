@@ -54,6 +54,47 @@ final class WidgetVariantSnapshotTests: XCTestCase {
         }
     }
 
+    func testGalleryNamesKindsAndFamiliesAreUnique() {
+        XCTAssertEqual(Set(WidgetVariant.allCases.map(\.widgetKind)).count, WidgetVariant.allCases.count)
+        XCTAssertEqual(Set(WidgetVariant.allCases.map(\.galleryName)).count, WidgetVariant.allCases.count)
+        XCTAssertEqual(WidgetVariant.smallRing.galleryName, "Klein · Ring")
+        XCTAssertEqual(WidgetVariant.lockEvening.family, .accessoryRectangular)
+        XCTAssertEqual(WidgetVariant.largeFlow.family, .systemLarge)
+        XCTAssertTrue(WidgetVariant.allCases.allSatisfy { !$0.summary.isEmpty })
+    }
+
+    func testAssembleUsesOnlyTodaysValuesAndFillsGaps() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let day = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 3)))
+        let now = day.addingTimeInterval(19 * 3600 + 35 * 60)
+        let scores = try XCTUnwrap(WidgetSnapshot(recovery: 78, strain: 54, sleep: 86, updatedAt: now.addingTimeInterval(-600),
+                                                  day: day, calendar: calendar))
+        let values = DayWidgetSnapshot(updatedAt: now, day: day, sleepMinutes: 442, sleepNeedMinutes: 480,
+                                       bedtime: day.addingTimeInterval(22 * 3600 + 45 * 60))
+        let extras = WidgetDayExtras(day: day, coach: "Gut erholt.", kcalEaten: 1_180)
+        let result = WidgetDay.assemble(today: scores, day: values, waterMl: 1_500, waterGoalMl: 2_500, extras: extras,
+                                        now: now, calendar: calendar)
+        XCTAssertEqual(result.recovery, 78)
+        XCTAssertEqual(result.sleepMinutes, 442)
+        XCTAssertEqual(result.bedtimeText, "22:45")
+        XCTAssertEqual(result.minutesUntilBed, 190)
+        XCTAssertEqual(result.waterText, "1,5 l")
+        XCTAssertEqual(result.kcalLeft, 1_020)
+        XCTAssertEqual(result.coach, "Gut erholt.")
+        XCTAssertTrue(result.hasValues)
+        XCTAssertEqual(try XCTUnwrap(result.nowFraction), 19.0 / 24 + 35.0 / 1440, accuracy: 0.0001)
+
+        // Ein anderer Tag liefert nichts: Werte von gestern wären heute falsch.
+        let tomorrow = now.addingTimeInterval(24 * 3600)
+        let stale = WidgetDay.assemble(today: scores, day: values, waterMl: nil, waterGoalMl: nil, extras: extras,
+                                       now: tomorrow, calendar: calendar)
+        XCTAssertNil(stale.recovery)
+        XCTAssertNil(stale.coach)
+        XCTAssertNil(stale.bedtimeMinute)
+        XCTAssertFalse(stale.hasValues)
+    }
+
     func testSampleDayDerivedValues() {
         let day = WidgetDay.sample
         XCTAssertEqual(day.kcalLeft, 1_020)

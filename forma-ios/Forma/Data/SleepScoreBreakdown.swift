@@ -21,13 +21,14 @@ struct SleepScoreBreakdown: Equatable, Sendable {
 
     var total: Int {
         let raw = restorative == nil ? (duration.points + efficiency.points) / 0.8 : duration.points + efficiency.points + (restorative?.points ?? 0)
-        return Int(raw.rounded()).clamped(1, 100)
+        return Int(finite: raw).clamped(1, 100)
     }
 
-    static func make(_ night: SleepNight, need: TimeInterval) -> SleepScoreBreakdown? {
+    /// `napCredit`: Gutschrift aus Nickerchen des Tages (`ScoreEngine.napCredit`), zählt nur im Dauer-Anteil.
+    static func make(_ night: SleepNight, need: TimeInterval, napCredit: TimeInterval = 0) -> SleepScoreBreakdown? {
         guard night.asleep > 0 else { return nil }
         func clamp(_ x: Double) -> Double { min(1, max(0, x)) }
-        let durationFraction = min(1, night.asleep / max(need, 1))
+        let durationFraction = min(1, (night.asleep + max(0, napCredit)) / max(need, 1))
         let duration = Part(title: "Dauer", points: durationFraction * 60, maximum: 60)
         let efficiency = Part(title: "Effizienz", points: clamp((night.efficiency - 0.75) / 0.2) * 20, maximum: 20)
         let phased = night.resolvingStages()
@@ -41,7 +42,7 @@ struct SleepScoreBreakdown: Equatable, Sendable {
 
     /// Text für „Wie wird das berechnet?“.
     static let explanation = """
-    Dauer: geschlafene Zeit gegen deinen Schlafbedarf (60 Punkte). \
+    Dauer: geschlafene Zeit gegen deinen Schlafbedarf (60 Punkte). Nickerchen des Tages ab 10 Minuten zählen zur Hälfte dazu (höchstens 45 Minuten). \
     Effizienz: Anteil der Zeit im Bett, in der du schläfst; ab 75 % gibt es Punkte, ab 95 % alle 20. \
     Tief und REM: Anteil dieser Phasen am Schlaf; ab 25 % gibt es Punkte, ab 45 % alle 20. \
     Fehlen die Schlafphasen, zählen Dauer und Effizienz allein. \

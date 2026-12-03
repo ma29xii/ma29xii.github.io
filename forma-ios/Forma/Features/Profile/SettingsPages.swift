@@ -94,7 +94,6 @@ struct SettingsSourcesPage: View {
                         .id(SettingsID.lastUpdate)
                     }
                     connectionRows
-                    appleHealthRow
                     if case .connected = hub.google, hub.importCounts != nil || hub.historyProgress != nil {
                         DisclosureGroup("Diagnose") {
                             Text([hub.importCounts, hub.historyProgress].compactMap { $0 }.joined(separator: "\n"))
@@ -103,9 +102,27 @@ struct SettingsSourcesPage: View {
                         }
                     }
                 } header: {
-                    Text("Datenquelle").formaLabelStyle()
+                    Text("Google Health").formaLabelStyle()
                 }
                 .listRowBackground(Theme.card)
+
+                if !hub.isSample {
+                    Section {
+                        appleHealthRows
+                    } header: {
+                        Text("Apple Health").formaLabelStyle()
+                    }
+                    .listRowBackground(Theme.card)
+
+                    if case .connected = hub.appleHealth {
+                        Section {
+                            ForEach(MetricGroup.allCases) { group in priorityRow(group) }
+                        } header: {
+                            Text("Vorrang").formaLabelStyle()
+                        }
+                        .listRowBackground(Theme.card)
+                    }
+                }
             }
             .onAppear {
                 if let focus { proxy.scrollTo(focus, anchor: .center) }
@@ -121,23 +138,60 @@ struct SettingsSourcesPage: View {
         }
     }
 
-    /// Apple Health als zweite Quelle: füllt nur, was Google nicht liefert. Ohne Freischaltung im Build nur ein Hinweis.
-    @ViewBuilder private var appleHealthRow: some View {
-        if !hub.isSample {
-            if HealthKitAccess.isEntitled {
-                Button {
-                    Task { await hub.connectAppleHealth() }
-                } label: {
-                    Label(hub.healthKitDays.isEmpty ? "Apple Health verbinden" : "Apple Health aktualisieren",
-                          systemImage: "heart.text.square")
-                }
-                .accessibilityIdentifier("profile.applehealth.connect")
-            } else {
-                Text("Apple Health ist in diesem Build nicht freigeschaltet.")
-                    .font(.formaCaption).foregroundStyle(Theme.textSecondary)
-                    .accessibilityIdentifier("profile.applehealth.unavailable")
-            }
+    /// Apple Health unabhängig von Google: eigener Status, eigener Abgleich, eigenes Trennen.
+    @ViewBuilder private var appleHealthRows: some View {
+        let status = hub.appleHealth
+        HStack {
+            Text(appleTitle(status)).font(.formaCaption).foregroundStyle(Theme.textSecondary)
+            Spacer(minLength: Space.s2)
         }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("profile.applehealth.status")
+        switch status {
+        case .unavailable:
+            Text("In diesem Build nicht freigeschaltet (kostenlose Apple-ID). Anleitung: reviews/healthkit-sideload.md im Projekt.")
+                .font(.formaCaption).foregroundStyle(Theme.textSecondary)
+                .accessibilityIdentifier("profile.applehealth.unavailable")
+        case .disconnected:
+            Button {
+                Task { await hub.connectAppleHealth() }
+            } label: {
+                Label("Apple Health verbinden", systemImage: "link")
+            }
+            .accessibilityIdentifier("profile.applehealth.connect")
+        case .connected, .problem:
+            if case .problem(let message) = status {
+                Text(message).font(.formaCaption).foregroundStyle(Theme.warning)
+            }
+            Button {
+                Task { await hub.refreshHealthKit() }
+            } label: {
+                Label("Jetzt abgleichen", systemImage: "arrow.triangle.2.circlepath")
+            }
+            Button("Apple Health trennen", role: .destructive) { hub.disconnectAppleHealth() }
+        }
+    }
+
+    private func appleTitle(_ status: DataHub.AppleHealthStatus) -> String {
+        switch status {
+        case .unavailable: "Nicht freigeschaltet"
+        case .disconnected: "Nicht verbunden"
+        case .connected(let last): last.map { "Verbunden · abgeglichen \(ProfileText.stamp($0, now: .now))" } ?? "Verbunden"
+        case .problem: "Problem beim Abgleich"
+        }
+    }
+
+    private func priorityRow(_ group: MetricGroup) -> some View {
+        Picker(group.title, selection: Binding(
+            get: { hub.appleFirst.contains(group) },
+            set: { hub.setApple(first: $0, for: group) }
+        )) {
+            Text("Google Health").tag(false)
+            Text("Apple Health").tag(true)
+        }
+        .frame(minHeight: 44)
+        .accessibilityIdentifier("profile.priority.\(group.rawValue)")
     }
 
     @ViewBuilder private var connectionRows: some View {
@@ -257,6 +311,7 @@ struct SettingsCoachPage: View {
     @AppStorage("forma.coach.captions") private var captions = true
     @AppStorage(IllnessHintNotifier.enabledKey) private var illnessHint = true
     @State private var showsKey = false
+    @State private var showsHevy = false
 
     var body: some View {
         Form {
@@ -265,6 +320,11 @@ struct SettingsCoachPage: View {
                     SettingsRow(title: "Coach-Schlüssel", systemImage: "key")
                 }
                 .accessibilityIdentifier("settings.coach.key")
+                Button { showsHevy = true } label: {
+                    SettingsRow(title: "Hevy", systemImage: "dumbbell", detail: HevySettings.isConnected ? "Verbunden" : nil)
+                }
+                .accessibilityIdentifier("settings.coach.hevy")
+                .id(SettingsID.hevy)
             }
             .listRowBackground(Theme.card)
 
@@ -293,6 +353,7 @@ struct SettingsCoachPage: View {
         }
         .formaScreen()
         .navigationDestination(isPresented: $showsKey) { CoachKeyView() }
+        .navigationDestination(isPresented: $showsHevy) { HevyConnectView() }
         .navigationTitle(SettingsSection.coach.title)
         .navigationBarTitleDisplayMode(.inline)
     }

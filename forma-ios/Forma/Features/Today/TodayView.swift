@@ -13,6 +13,7 @@ struct TodayView: View {
     @AppStorage(TodayFocus.key) private var focusMode = false
     @State private var riverDetail: DayRiverModel.Kind?
     @AppStorage(DayModeStore.key) private var modeLog = ""
+    @AppStorage(CoachQuiet.key) private var coachQuietLevel = CoachQuiet.Level.normal.rawValue
     /// Gewählter Tag; `nil` ist heute.
     @State private var selectedDay: Date?
     /// Richtung des Tageswechsels für den Übergang.
@@ -187,7 +188,7 @@ struct TodayView: View {
     /// Bettzeit des nächsten Schlaffensters für das Band „noch 40 Min bis Bettzeit“.
     private func nextBedtime(at now: Date) -> Date? {
         let plan = SleepPlanner.load(in: FoodSettings.store(isSample: hub.isSample))
-        return plan.nextWindow(after: now, sleepNeed: hub.sleepNeed(for: plan).duration)?.bed
+        return plan.nextWindow(after: now, sleepNeed: hub.sleepNeed(for: plan).tonight)?.bed
     }
 
     // MARK: Karten
@@ -196,6 +197,11 @@ struct TodayView: View {
                       signals: DaySignals, period: WeeklyInsight.Period?) -> AnyView {
         switch kind {
         case .coach:
+            // Einstellung Coach → Kommentare auf Today: Hinweis = 0, wichtig = 1 (niedrige Recovery).
+            let priority = (snapshot.recovery ?? 100) < 34 ? 1 : 0
+            guard CoachQuiet.shows(priority: priority, CoachQuiet.Level(rawValue: coachQuietLevel) ?? .normal) else {
+                return AnyView(EmptyView())
+            }
             return AnyView(coachLine(snapshot))
         case .readiness:
             return AnyView(ReadinessTile(snapshot: snapshot))
@@ -220,6 +226,10 @@ struct TodayView: View {
             // Nur im Zeitfenster Sonntagabend bis Montagmittag; sonst nimmt die Karte keinen Platz ein.
             guard let period else { return AnyView(EmptyView()) }
             return AnyView(WeeklyRecapLink(period: period).transition(.opacity))
+        case .periodReview:
+            return AnyView(PeriodReviewTile())
+        case .recoveryTime:
+            return AnyView(RecoveryTimeCard())
         case .mission:
             return AnyView(WeeklyMissionCard(days: hub.days, now: .now))
         case .autoWorkout:
@@ -230,7 +240,7 @@ struct TodayView: View {
         case .experiment:
             return AnyView(TodayExperimentCard())
         case .morningBriefing:
-            return AnyView(MorningBriefingTile { briefing = MorningBriefing(day: Date.now.startOfDay) })
+            return AnyView(MorningBriefingTile(snapshot: snapshot) { briefing = MorningBriefing(day: Date.now.startOfDay) })
         case .metrics:
             return AnyView(steps(snapshot, hours: hours))
         case .sleepPlan:
@@ -348,16 +358,19 @@ struct TodayView: View {
         } label: {
             // Gleiche Kartenform wie alle anderen: eine Form-Sprache auf dem ganzen Bildschirm.
             DashboardCard {
-                HStack(spacing: Space.s3) {
-                    Image(systemName: "sparkle")
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(DashboardRing.tint(kind: .recovery, value: snapshot.recovery))
-                    Text(sentence)
-                        .font(.system(.body))
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: Space.s3) {
+                    HStack(spacing: Space.s3) {
+                        Image(systemName: "sparkle")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(DashboardRing.tint(kind: .recovery, value: snapshot.recovery))
+                        Text(sentence)
+                            .font(.system(.body))
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    RingChips(snapshot: snapshot)
                 }
                 .padding(Space.card)
                 .frame(minHeight: 56)

@@ -156,7 +156,7 @@ enum CoachNotifier {
         guard status == .authorized else { return nil }
         // Fehlende Messdaten entfernen die Erinnerung nicht mehr: der Plan rechnet mit Basis oder eigenem Wert.
         let sleepPlan = SleepPlanner.load(in: defaults)
-        let need = hub.sleepNeed(for: sleepPlan).duration
+        let need = hub.sleepNeed(for: sleepPlan).tonight
         let cutoff = now.addingTimeInterval(60)
         guard let plan = sleepPlan.nextReminderWindow(after: cutoff, sleepNeed: need) else {
             if planChanged { removeBedtimeReminder(defaults: defaults, remove: remove) }

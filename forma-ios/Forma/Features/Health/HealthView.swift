@@ -73,6 +73,8 @@ struct HealthView: View {
                     InlineTileStack<HealthTile, AnyView>(storageKey: "forma.tiles.health", editing: $editingTiles) { kind in
                         AnyView(tile(kind))
                     }
+
+                    JournalCard()
                 }
                 .padding(.horizontal, Space.page)
                 .padding(.vertical, Space.s4)
@@ -111,6 +113,7 @@ struct MetricDetailView: View {
     @Environment(DataHub.self) private var hub
     let kind: MetricKind
     @State private var range = 30
+    @State private var scrub: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Fester Zeitraum der Auswahl, damit 7 Tage auch 7 Tage breit sind.
@@ -223,7 +226,8 @@ struct MetricDetailView: View {
     }
 
     private func chart(points: [(Date, Double)], usual: ClosedRange<Double>?) -> some View {
-        Chart {
+        let picked = scrub.flatMap { ChartScrubRules.nearest(to: $0, in: points, maxDistance: 36 * 3600, at: \.0) }
+        return Chart {
             if let usual {
                 RectangleMark(xStart: .value("Start", domain.lowerBound), xEnd: .value("Ende", domain.upperBound),
                               yStart: .value("unten", usual.lowerBound), yEnd: .value("oben", usual.upperBound))
@@ -242,6 +246,8 @@ struct MetricDetailView: View {
         }
         .chartXScale(domain: domain)
         .chartYScale(domain: .automatic(includesZero: false))
+        .chartScrub(selection: $scrub, snapped: picked?.0,
+                    text: picked.map { ChartScrubRules.dayLabel($0.0, kind.measurement($0.1)) })
         .chartXAxis {
             // .aligned hält die Randbeschriftungen im Diagramm.
             AxisMarks(preset: .aligned, values: .stride(by: .day, count: axisStride)) { _ in

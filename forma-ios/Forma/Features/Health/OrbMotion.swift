@@ -20,7 +20,7 @@ final class DeviceTiltSource: TiltSource {
 
     func start(_ onSample: @escaping @MainActor (Tilt) -> Void) {
         guard manager.isDeviceMotionAvailable, !manager.isDeviceMotionActive else { return }
-        manager.deviceMotionUpdateInterval = 1.0 / 30
+        manager.deviceMotionUpdateInterval = 1.0 / 20
         manager.startDeviceMotionUpdates(to: .main) { motion, _ in
             guard let gravity = motion?.gravity else { return }
             let tilt = Tilt(x: gravity.x, y: gravity.y)

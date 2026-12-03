@@ -85,7 +85,39 @@ enum FoodRecipeMath {
 }
 
 enum FoodLibraryKind: String, Codable, CaseIterable, Sendable {
-    case favorite, custom, recipe
+    case favorite, custom, recipe, template
+}
+
+/// Mahlzeit-Vorlage: die Zutaten einer erfassten Mahlzeit, später mit einem Tipp wieder eintragen.
+enum FoodTemplate {
+    /// Zutaten aus den Einträgen; `nil`, wenn nichts davon wiederverwendbar ist.
+    nonisolated static func ingredients(from entries: [FoodEntry]) -> [FoodRecipeIngredient]? {
+        let list = entries.compactMap { entry -> FoodRecipeIngredient? in
+            guard let product = entry.reusableProduct else { return nil }
+            let ingredient = FoodRecipeIngredient(product: product, amount: entry.amount,
+                                                  unit: entry.unit == "Portion" ? .servings : .base)
+            return ingredient.nutrients == nil ? nil : ingredient
+        }
+        return list.isEmpty ? nil : list
+    }
+
+    /// Bibliothekseintrag der Vorlage; das Produkt trägt die Summe, die Zutaten die Aufteilung.
+    nonisolated static func item(name: String, entries: [FoodEntry]) -> FoodLibraryItem? {
+        guard let ingredients = ingredients(from: entries),
+              let summary = FoodRecipeMath.product(code: "template-" + UUID().uuidString, name: name,
+                                                   servings: 1, ingredients: ingredients) else { return nil }
+        return try? FoodLibraryItem(product: summary, kind: .template, ingredients: ingredients)
+    }
+
+    /// Neue Einträge für `meal` am `date`, einer je Zutat.
+    nonisolated static func entries(of item: FoodLibraryItem, meal: FoodMeal, at date: Date) -> [FoodEntry] {
+        item.ingredients.compactMap { ingredient in
+            ingredient.nutrients.map {
+                FoodEntry(date: date, meal: meal, product: ingredient.product, amount: ingredient.amount,
+                          in: ingredient.unit, nutrients: $0)
+            }
+        }
+    }
 }
 
 /// Favoriten, eigene Lebensmittel und Rezepte. Produkt und Zutaten liegen als JSON.

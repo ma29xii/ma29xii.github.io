@@ -14,6 +14,8 @@ final class AppState {
     let isDemo: Bool
     private(set) var selectedTab: AppTab = .today
     var coachPrompt: String?
+    /// Rückblick aus dem Dock-„+“: der Coach öffnet und zeigt ihn.
+    var requestedReview: PeriodReview.Span?
     /// Thema der ersten Coach-Antwort (z. B. „schlaf“), damit sie zum Einstieg passt.
     var coachTopic: String = "erholung"
     var liveWorkout: LiveWorkout? {
@@ -114,6 +116,9 @@ struct LiveSet: Identifiable, Equatable, Codable {
     var done = false
     /// Gewicht aus dem Plan. Nur unveränderte Folgesätze übernehmen das Gewicht des letzten Satzes (Codex R-01-26).
     var plannedWeight: Double? = nil
+    /// Drop-Satz (Gewicht direkt nach einem Arbeitssatz gesenkt). Optional, damit alte gespeicherte Entwürfe lesbar bleiben.
+    var drop: Bool? = nil
+    var isDrop: Bool { drop == true }
 }
 
 struct LiveExercise: Identifiable, Equatable, Codable {
@@ -296,15 +301,20 @@ final class LiveWorkout: Identifiable {
             if adjustment == .minusOneSet { setCount = max(1, setCount - 1) }
             if adjustment == .plusWeight && index == 0 { weight += 2.5 }
             // Vorwerte und „Letztes Mal“ berechnet die Ansicht numerisch aus dem Verlauf, in der gewählten Einheit.
+            // Doppelte Progression (Hevy-Einbau): Wiederholungsziel +1 oder Gewichtsvorschlag am oberen Ende des Bereichs.
+            let double = Progression.doubleStep(plan: plan, targetReps: item.reps,
+                                                lastWork: lastWork.map { (weight: $0.weight, reps: $0.reps) })
+            let startReps = adjustment == .plusWeight && index == 0 ? item.reps : double.reps
             var sets = (0..<setCount).map { _ in
-                LiveSet(weight: weight, reps: item.reps, isWarmup: false, plannedWeight: weight)
+                LiveSet(weight: weight, reps: startReps, isWarmup: false, plannedWeight: weight)
             }
             if index == 0 && weight >= 40 {
                 sets.insert(LiveSet(weight: (weight * 0.55 / 2.5).rounded() * 2.5, reps: 10, isWarmup: true), at: 0)
             }
             return LiveExercise(name: item.exerciseName, muscle: item.muscle, restSeconds: max(15, item.restSeconds), sets: sets,
-                                progression: plan.note,
-                                suggestedWeight: plan.increased && !(adjustment == .plusWeight && index == 0) ? plan.weight : nil,
+                                progression: plan.note ?? (adjustment == .plusWeight && index == 0 ? nil : double.note),
+                                suggestedWeight: plan.increased && !(adjustment == .plusWeight && index == 0) ? plan.weight
+                                    : (adjustment == .plusWeight && index == 0 ? nil : double.suggestedWeight),
                                 superset: groups[index])
         }
         return LiveWorkout(title: routine.name, exercises: exercises, adjustment: adjustment)

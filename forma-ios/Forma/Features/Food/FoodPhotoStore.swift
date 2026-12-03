@@ -1,3 +1,4 @@
+import ImageIO
 import UIKit
 
 /// Mahlzeit-Fotos: nur im App-Container, nie hochgeladen. Der Eintrag merkt sich nur den Dateinamen.
@@ -31,8 +32,32 @@ enum FoodPhotoStore {
         return UIImage(contentsOfFile: directory.appendingPathComponent(file).path)
     }
 
+    /// Zwischenspeicher für Vorschaubilder; iOS leert ihn bei Speicherdruck selbst.
+    nonisolated(unsafe) private static let thumbnails = NSCache<NSString, UIImage>()
+
+    /// Vorschaubild mit längster Kante `maxPixel`: dekodiert nur diese Größe statt der ganzen Datei.
+    static func thumbnail(_ file: String?, maxPixel: CGFloat = 900,
+                          in directory: URL? = folderURL(create: false)) -> UIImage? {
+        guard let file, let directory else { return nil }
+        let key = "\(file)#\(Int(maxPixel))" as NSString
+        if let cached = thumbnails.object(forKey: key) { return cached }
+        let url = directory.appendingPathComponent(file)
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(maxPixel)
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let image = UIImage(cgImage: cgImage)
+        thumbnails.setObject(image, forKey: key)
+        return image
+    }
+
     static func delete(_ file: String?, in directory: URL? = folderURL(create: false)) {
         guard let file, let directory else { return }
+        thumbnails.removeObject(forKey: "\(file)#900" as NSString)
         try? FileManager.default.removeItem(at: directory.appendingPathComponent(file))
     }
 

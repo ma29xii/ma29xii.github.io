@@ -59,11 +59,15 @@ struct DailyHistoryChart: View {
     var anchor: Date? = nil
 
     @State private var range = 7
+    @State private var selection: Date?
 
     var body: some View {
         let end = anchor ?? Date.now.startOfDay
         let start = end.adding(days: 1 - range)
         let visible = points.filter { (start...end).contains($0.date) }
+        let selected = selection.flatMap {
+            ChartScrubRules.nearest(to: $0, in: visible, maxDistance: 12 * 3600 + 60) { insightDayCenter($0.date) }
+        }
         FormaSection(title: title) {
             Picker("Zeitraum", selection: $range) {
                 Text("7 Tage").tag(7)
@@ -90,6 +94,8 @@ struct DailyHistoryChart: View {
                         }
                         .chartXScale(domain: start...end.adding(days: 1))
                         .chartYScale(domain: 0...max(1, maximum ?? 0, visible.map(\.value).max() ?? 0))
+                        .chartScrub(selection: $selection, snapped: selected.map { insightDayCenter($0.date) },
+                                    text: selected.map { ChartScrubRules.dayLabel($0.date, valueText($0.value)) })
                         .chartXAxis {
                             AxisMarks(preset: .aligned, values: .stride(by: .day, count: range == 7 ? 2 : 7)) { _ in
                                 AxisValueLabel(format: .dateTime.day().month(.abbreviated))
@@ -140,22 +146,13 @@ struct HourlyValueChart: View {
     var body: some View {
         let start = points.first?.date.startOfDay ?? Date.now.startOfDay
         let end = start.adding(days: 1)
-        let selected = selection.flatMap { date in
-            points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
-        }.flatMap { point in
-            selection.map { abs(point.date.timeIntervalSince($0)) <= 35 * 60 } == true ? point : nil
-        }
+        let selected = selection.flatMap { ChartScrubRules.nearest(to: $0, in: points, maxDistance: 35 * 60, at: \.date) }
         FormaSection(title: title) {
             Plate {
                 VStack(alignment: .leading, spacing: Space.s3) {
                     if points.isEmpty {
                         ChartEmptyState(text: emptyText)
                     } else {
-                        Text(selected.map { "\(Format.clock($0.date)) · \(valueText($0.value))" }
-                             ?? (selection == nil ? "Heute" : "Keine Messung"))
-                        .font(.formaCaptionStrong)
-                        .foregroundStyle(Theme.textSecondary)
-                        .formaNumberTransition(selected?.value ?? 0)
                         Chart {
                             ForEach(segments(points), id: \.point.id) { entry in
                                 LineMark(x: .value("Uhrzeit", entry.point.date), y: .value(title, entry.point.value),
@@ -165,15 +162,11 @@ struct HourlyValueChart: View {
                                     .foregroundStyle(color)
                                     .symbolSize(18)
                             }
-                            if let selected {
-                                RuleMark(x: .value("Auswahl", selected.date))
-                                    .foregroundStyle(Theme.textSecondary)
-                            }
                         }
                         .chartXScale(domain: start...end)
                         .chartYScale(domain: 0...maximum)
-                        .chartXSelection(value: $selection)
-                        .sensoryFeedback(.selection, trigger: selected?.date) { _, new in new != nil }
+                        .chartScrub(selection: $selection, snapped: selected?.date,
+                                    text: selected.map { ChartScrubRules.timeLabel($0.date, valueText($0.value)) })
                         .chartXAxis {
                             AxisMarks(preset: .aligned, values: .stride(by: .hour, count: 6)) { _ in
                                 AxisValueLabel(format: .dateTime.hour(.twoDigits(amPM: .omitted)))

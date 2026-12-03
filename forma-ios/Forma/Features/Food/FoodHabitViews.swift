@@ -220,11 +220,12 @@ private struct FoodFastingContent: View {
     @Environment(DataHub.self) private var hub
     @Environment(\.modelContext) private var context
     @AppStorage(FoodSettings.fastHoursKey) private var hours = 16.0
-    @Query(sort: \FoodFast.start, order: .reverse) private var fasts: [FoodFast]
+    @Query private var fasts: [FoodFast]
     @State private var saveError = false
 
     init(standalone: Bool = false) {
         self.standalone = standalone
+        _fasts = Query(FoodLibrary.newestFasts(limit: 60))
     }
 
     private var active: FoodFast? { fasts.first { $0.end == nil } }
@@ -379,8 +380,9 @@ private struct FoodWeightContent: View {
     @Environment(\.modelContext) private var context
     @AppStorage(FoodSettings.weightGoalKey) private var goal = 0.0
     @AppStorage(FoodSettings.bodyWeightKey) private var bodyWeight = 0.0
-    @Query(sort: \FoodWeightEntry.date, order: .reverse) private var entries: [FoodWeightEntry]
+    @Query private var entries: [FoodWeightEntry]
     @State private var input = ""
+    @State private var scrub: Date?
     @State private var goalInput = ""
     @State private var invalid = false
     @State private var saveError = false
@@ -388,6 +390,8 @@ private struct FoodWeightContent: View {
 
     init(standalone: Bool = false) {
         self.standalone = standalone
+        // Ein Jahr reicht für Liste, Diagramm und eingeschwungenen Trend.
+        _entries = Query(FoodLibrary.newestWeights(limit: 365))
     }
 
     private var latest: FoodWeightEntry? { entries.first }
@@ -404,6 +408,9 @@ private struct FoodWeightContent: View {
                     Section { chart.padding(.vertical, Space.s3) }
                         .listRowBackground(Theme.card)
                 }
+
+                // Bedarf aus Gewichtstrend und Aufnahme: das Gewicht steuert das Kalorienziel.
+                FoodAdaptiveSection()
 
                 Section {
                     HStack {
@@ -490,18 +497,25 @@ private struct FoodWeightContent: View {
     }
 
     private var chart: some View {
-        let points = entries.prefix(90).reversed()
+        let points = Array(entries.prefix(90).reversed())
+        let trend = FoodAdaptive.trendSeries(entries.map { (date: $0.date, kg: $0.kilograms) })
+        let shown = trend.filter { t in points.contains { $0.date == t.date } }
         let values = points.map(\.kilograms) + (hasGoal ? [goal] : [])
         let low = (values.min() ?? 0) - 1
         let high = (values.max() ?? 1) + 1
+        let snapped = scrub.flatMap { ChartScrubRules.nearest(to: $0, in: points, at: { $0.date }) }
+        let snappedTrend = snapped.flatMap { s in shown.first { $0.date == s.date } }
         return Chart {
-            ForEach(Array(points)) { entry in
-                LineMark(x: .value("Datum", entry.date), y: .value("kg", entry.kilograms))
+            ForEach(points) { entry in
+                PointMark(x: .value("Datum", entry.date), y: .value("kg", entry.kilograms))
+                    .foregroundStyle(Theme.textTertiary)
+                    .symbolSize(16)
+            }
+            // Die Linie zeigt den Trend, nicht die Tagesschwankung.
+            ForEach(Array(shown.enumerated()), id: \.offset) { _, item in
+                LineMark(x: .value("Datum", item.date), y: .value("Trend", item.kg))
                     .foregroundStyle(Theme.textPrimary)
                     .interpolationMethod(.monotone)
-                PointMark(x: .value("Datum", entry.date), y: .value("kg", entry.kilograms))
-                    .foregroundStyle(Theme.textPrimary)
-                    .symbolSize(16)
             }
             if hasGoal {
                 RuleMark(y: .value("Ziel", goal))
@@ -524,8 +538,13 @@ private struct FoodWeightContent: View {
                 AxisValueLabel().foregroundStyle(Theme.textSecondary)
             }
         }
+        .chartScrub(selection: $scrub, snapped: snapped?.date, text: snapped.map { entry in
+            let value = "\(FoodText.number(entry.kilograms, digits: 1)) kg"
+            let trendText = snappedTrend.map { " · Trend \(FoodText.number($0.kg, digits: 1))" } ?? ""
+            return ChartScrubRules.dayLabel(entry.date, value + trendText)
+        })
         .frame(height: 180)
-        .accessibilityLabel("Gewichtsverlauf, \(points.count) Einträge")
+        .accessibilityLabel("Gewichtsverlauf mit Trend, \(points.count) Einträge")
     }
 
     private func add() {

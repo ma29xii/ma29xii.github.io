@@ -4,14 +4,16 @@ import XCTest
 final class Runde12SleepPlanTests: XCTestCase {
     func testSleepNeedIncludesTodaysStrainAndRecentSleepDebt() {
         let today = DayMetrics(date: date(11, 20), activeEnergy: 1100)
-        let history = (16...19).map { day in
+        // Fünf Nächte: ab 5 gemessenen Nächten gibt es eine Schuld (`ScoreEngine.sleepDebtMinimumNights`).
+        let history = (15...19).map { day in
             DayMetrics(date: date(11, day),
                        sleep: SleepNight(start: date(11, day - 1, 23), end: date(11, day, 5),
                                          segments: [], reportedAsleep: 6 * 3600))
         }
 
         let scores = ScoreEngine.scores(today: today, history: history)
-        XCTAssertEqual(CoachEngine.measuredSleepNeed(scores, strainAvailable: true, history: history), 30834)
+        // Grundbedarf 27.900 s + Strain 63 × 18 s + Schuldzuschlag (Deckel 1 h: Schuld ≈ 6,5 h, ein Viertel liegt darüber).
+        XCTAssertEqual(CoachEngine.measuredSleepNeed(scores, strainAvailable: true, history: history), 27_900 + 1_134 + 3_600)
         XCTAssertNil(CoachEngine.measuredSleepNeed(scores, strainAvailable: false, history: history))
     }
 

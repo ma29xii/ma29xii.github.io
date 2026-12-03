@@ -87,6 +87,11 @@ private struct ExerciseProgressSection: View {
     let records: ExerciseRecords?
     let unit: WeightUnit
     @State private var metric = Metric.oneRepMax
+    @State private var scrub: Date?
+
+    private var picked: ExerciseProgressPoint? {
+        scrub.flatMap { ChartScrubRules.nearest(to: $0, in: series, maxDistance: .infinity, at: \.date) }
+    }
 
     private var factor: Double { unit == .kg ? 1 : 2.20462 }
     private func kg(_ p: ExerciseProgressPoint) -> Double { metric == .oneRepMax ? p.oneRepMax : p.volume }
@@ -155,6 +160,8 @@ private struct ExerciseProgressSection: View {
                 AxisValueLabel(format: .dateTime.day().month(.abbreviated)).foregroundStyle(Theme.textTertiary)
             }
         }
+        .chartScrub(selection: $scrub, snapped: picked?.date,
+                    text: picked.map { ChartScrubRules.dayLabel($0.date, "\(Format.weight(kg($0), unit: unit)) \(unit.rawValue)") })
         .frame(height: 180)
         .animation(.smooth, value: metric)
         .accessibilityLabel(metric == .oneRepMax ? "Verlauf des geschätzten Maximums" : "Verlauf des Volumens")

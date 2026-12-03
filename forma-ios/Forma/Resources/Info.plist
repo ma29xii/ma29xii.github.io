@@ -46,10 +46,12 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.ma29xii.forma.refresh</string>
+		<string>com.ma29xii.forma.process</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
+		<string>processing</string>
 	</array>
 	<key>UIRequiresFullScreen</key>
 	<true/>

@@ -8,23 +8,51 @@ struct WeeklyRecapLink: View {
 
     var body: some View {
         let rows = WeeklyInsight.rows(period: period, history: InsightHistory(hub.dashboardHistory(recent: hub.days)))
+        let today = Date.now.startOfDay
+        let bars = (0..<period.dayCount).map { offset -> (date: Date, recovery: Int?) in
+            let date = period.currentStart.adding(days: offset)
+            return (date, hub.dashboardDay(on: date, today: today).recovery)
+        }
+        let average = TileVariantRules.average(bars.map(\.recovery))
         Button { open = true } label: {
             DashboardCard {
-                HStack(spacing: Space.s3) {
-                    Image(systemName: "play.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(Theme.accent)
-                        .frame(width: 28)
-                    VStack(alignment: .leading, spacing: Space.s1) {
-                        DashboardHeading(title: "Wochenrückblick")
+                VStack(alignment: .leading, spacing: Space.s3) {
+                    Label("Wochenrückblick", systemImage: "calendar")
+                        .font(.formaCaptionStrong)
+                        .foregroundStyle(Theme.textSecondary)
+                    HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
+                        Text(average.map { "Ø \($0)" } ?? "Deine Woche")
+                            .font(.formaDisplay.monospacedDigit())
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                         Text(Self.highlight(rows))
-                            .font(.formaBody)
-                            .monospacedDigit()
+                            .font(.formaCaption)
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer(minLength: Space.s2)
+                    HStack(alignment: .bottom, spacing: Space.s2) {
+                        ForEach(bars, id: \.date) { bar in
+                            VStack(spacing: Space.s1) {
+                                Capsule()
+                                    .fill(bar.recovery.map(Theme.recovery) ?? Theme.track)
+                                    .frame(height: 6 + 44 * TileVariantRules.barFraction(bar.recovery))
+                                    .frame(maxHeight: 50, alignment: .bottom)
+                                Text(String(Format.shortWeekday(bar.date).prefix(2)))
+                                    .font(.formaMicro)
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.6)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .bottom)
+                        }
+                    }
+                    .frame(minHeight: 70, alignment: .bottom)
+                    .accessibilityHidden(true)
                 }
                 .padding(Space.card)
-                .frame(minHeight: 44)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
         }
@@ -130,6 +158,7 @@ struct WeeklyRecapStory: View {
     @State private var page = 0
     @State private var progress = 0.0
     @State private var paused = false
+    @Environment(\.scenePhase) private var scenePhase
     @State private var drag: CGFloat = 0
     @State private var shareCard: WeeklyShareArtwork.Rendered?
 
@@ -236,8 +265,10 @@ struct WeeklyRecapStory: View {
         guard autoAdvance else { return }
         let tick = 0.05
         while progress < 1 {
-            do { try await Task.sleep(for: .seconds(tick)) } catch { return }
-            if !paused { progress = min(1, progress + tick / Self.seconds) }
+            // Bei Halten oder im Hintergrund nur alle halbe Sekunde nachsehen statt 20-mal pro Sekunde.
+            let waiting = paused || scenePhase != .active
+            do { try await Task.sleep(for: .seconds(waiting ? 0.5 : tick)) } catch { return }
+            if !waiting { progress = min(1, progress + tick / Self.seconds) }
         }
         if page < count - 1 { step(1, count: count) }
     }

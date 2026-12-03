@@ -4,8 +4,15 @@ import SwiftUI
 /// Alkohol-Effekt am Folgetag (eigener Vergleich). Erscheint nur, wenn genug Alkohol- und Vergleichsnächte vorliegen.
 struct AlcoholEffectCard: View {
     @Environment(DataHub.self) private var hub
-    @Query(sort: \FoodEntry.date) private var entries: [FoodEntry]
+    @Query private var entries: [FoodEntry]
     @State private var showsExplanation = false
+
+    /// Nur Einträge der letzten 180 Tage mit Alkohol; der Vergleich braucht nicht mehr.
+    init(now: Date = .now) {
+        let start = Calendar.forma.date(byAdding: .day, value: -180, to: now) ?? now
+        _entries = Query(filter: #Predicate<FoodEntry> { $0.date >= start && ($0.alcoholGrams ?? 0) > 0 },
+                         sort: \FoodEntry.date)
+    }
 
     var body: some View {
         let calendar = Calendar.forma

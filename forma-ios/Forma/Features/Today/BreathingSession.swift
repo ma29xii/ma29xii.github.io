@@ -36,6 +36,7 @@ struct BreathingLink: View {
 struct BreathingSession: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var minutes = 1
     @State private var start: Date?
     @State private var phases = 0
@@ -62,7 +63,9 @@ struct BreathingSession: View {
             } else if finished {
                 summary
             } else if let start {
-                TimelineView(.animation) { tick in
+                // 30 Bilder reichen für die sanfte Kreisbewegung; im Stromsparmodus 20, im Hintergrund Pause.
+                TimelineView(.animation(minimumInterval: ProcessInfo.processInfo.isLowPowerModeEnabled ? 1.0 / 20 : 1.0 / 30,
+                                        paused: scenePhase != .active)) { tick in
                     running(elapsed: tick.date.timeIntervalSince(start))
                 }
             } else {

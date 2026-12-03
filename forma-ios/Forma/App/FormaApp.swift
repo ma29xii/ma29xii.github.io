@@ -20,11 +20,13 @@ struct FormaApp: App {
             // Siri-Kurzbefehle mit den aktuellen Parametern bei iOS anmelden.
             HealthShortcuts.updateAppShortcutParameters()
             BreathNudge.register()
+            BackgroundRefresh.registerProcessing()
         }
     }
 
     var body: some Scene {
         let backgroundHub = hub
+        BackgroundRefresh.processingWork = { await backgroundHub.backgroundProcessing() }
         WindowGroup {
             Group {
                 if hub.isSample {
@@ -44,7 +46,9 @@ struct FormaApp: App {
         // wenn iOS den Abruf vorzeitig beendet.
         .backgroundTask(.appRefresh(BackgroundRefresh.identifier)) {
             await BackgroundRefresh.schedule()
-            await backgroundHub.backgroundRefresh()
+            let result = await backgroundHub.backgroundRefresh()
+            await BackgroundRefresh.record(result)
+            await BackgroundRefresh.schedule()
         }
     }
 }
@@ -78,20 +82,21 @@ struct RootView: View {
             Tab("Today", systemImage: "circle.circle", value: AppTab.today) {
                 TodayView().scrollEdgeEffectStyle(.soft, for: .all)
             }
-            .accessibilityIdentifier("tab.today")
             Tab("Food", systemImage: "fork.knife", value: AppTab.food) {
                 FoodHomeView().scrollEdgeEffectStyle(.soft, for: .all)
             }
-            .accessibilityIdentifier("tab.food")
             Tab("Health", systemImage: "heart", value: AppTab.health) {
                 HealthView().scrollEdgeEffectStyle(.soft, for: .all)
             }
-            .accessibilityIdentifier("tab.health")
         }
-        // Ruhige Leiste: bleibt stehen, Glas vom System, Auswahl hell statt farbig.
-        .tabBarMinimizeBehavior(.onScrollDown)
-        // „Frag den Coach“: in der eingeklappten Leiste steht die Pille mittig, sonst über der Leiste.
-        .coachPillAccessory(visible: app.coachPillVisible) { CoachAskPill(namespace: coachTransition, onOpen: { app.showCoach = true }, onAction: { app.requestedAction = $0 }) }
+        // Eigene Mini-Leiste statt der System-Tableiste: schmale Kapsel mit den Tabs, „+“ daneben, kleine Pille darüber.
+        .toolbarVisibility(.hidden, for: .tabBar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            FormaDock(selected: app.selectedTab, coachVisible: app.coachPillVisible, namespace: coachTransition,
+                      onSelect: { app.selectTab($0) }, onOpen: { app.showCoach = true },
+                      onAction: { app.requestedAction = $0 },
+                      onReview: { app.requestedReview = $0; app.showCoach = true })
+        }
         .quickActions()
         .onChange(of: app.selectedTab) { app.coachPillVisible = true }
         .formaHaptic(.action, trigger: app.showCoach)
@@ -181,6 +186,11 @@ struct RootView: View {
 @MainActor
 enum BackgroundRefresh {
     static let identifier = "com.ma29xii.forma.refresh"
+    /// Nächtlicher Lauf mit mehr Zeit: Verlauf nachladen, Lücken füllen, Apple Health abgleichen.
+    static let processingIdentifier = "com.ma29xii.forma.process"
+    static let failuresKey = "forma.refresh.failures"
+    /// Wird in `FormaApp.body` gesetzt; der Nachtlauf ruft es auf.
+    static var processingWork: (@MainActor @Sendable () async -> Void)?
     /// Ergebnis der letzten Terminanfrage für das Profil: frühester Zeitpunkt (Sekunden), Fehlertext, Zeitpunkt der Anfrage.
     static let plannedKey = "forma.refresh.planned"
     static let errorKey = "forma.refresh.error"
@@ -190,10 +200,13 @@ enum BackgroundRefresh {
         guard !FormaApp.isUITest else { return }
         let request = BGAppRefreshTaskRequest(identifier: identifier)
         let now = Date.now
-        guard let start = earliestStart(after: now, calendar: .autoupdatingCurrent) else { return }
-        request.earliestBeginDate = start
         let defaults = UserDefaults.standard
+        guard let start = earliestStart(after: now, calendar: .autoupdatingCurrent,
+                                        lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                                        failures: defaults.integer(forKey: failuresKey)) else { return }
+        request.earliestBeginDate = start
         defaults.set(Date.now.timeIntervalSince1970, forKey: attemptKey)
+        scheduleProcessing()
         do {
             try BGTaskScheduler.shared.submit(request)
             defaults.set(start.timeIntervalSince1970, forKey: plannedKey)
@@ -206,12 +219,65 @@ enum BackgroundRefresh {
 
     /// Morgens (5 bis 11 Uhr, nach dem Aufwachen) frühestens in 30 Minuten, sonst in höchstens 3 Stunden
     /// oder zum nächsten Morgen um 5:30. iOS entscheidet nach Nutzung, wann es wirklich weckt; der frühe Termin gibt mehr Chancen.
-    nonisolated static func earliestStart(after now: Date, calendar: Calendar) -> Date? {
+    /// `failures`: Fehlversuche in Folge (verdoppelt die Wartezeit ab 15 Minuten, höchstens 6 Stunden).
+    /// `lowPower`: Energiesparmodus, dann frühestens in 4 Stunden.
+    nonisolated static func earliestStart(after now: Date, calendar: Calendar, lowPower: Bool = false,
+                                          failures: Int = 0) -> Date? {
         let hour = calendar.component(.hour, from: now)
-        if (5..<11).contains(hour) { return now.addingTimeInterval(30 * 60) }
-        guard let morning = calendar.nextDate(after: now, matching: DateComponents(hour: 5, minute: 30),
-                                              matchingPolicy: .nextTime) else { return nil }
-        return min(morning, now.addingTimeInterval(3 * 3600))
+        var start: Date
+        if (5..<11).contains(hour) {
+            start = now.addingTimeInterval(30 * 60)
+        } else {
+            guard let morning = calendar.nextDate(after: now, matching: DateComponents(hour: 5, minute: 30),
+                                                  matchingPolicy: .nextTime) else { return nil }
+            // Nachts (23 bis 5 Uhr) gibt es nichts Neues zu holen: erst zum Morgen.
+            start = hour >= 23 || hour < 5 ? morning : min(morning, now.addingTimeInterval(3 * 3600))
+        }
+        if failures > 0 {
+            let wait = min(15 * 60 * pow(2, Double(min(failures, 6) - 1)), 6 * 3600)
+            start = max(start, now.addingTimeInterval(wait))
+        }
+        if lowPower { start = max(start, now.addingTimeInterval(4 * 3600)) }
+        return start
+    }
+
+    /// Nach einem Lauf: Fehlversuche zählen (Abruf unvollständig oder nicht gespeichert), sonst zurücksetzen.
+    static func record(_ result: DataHub.RefreshResult) {
+        let defaults = UserDefaults.standard
+        switch result {
+        case .partial, .storageFailed: defaults.set(defaults.integer(forKey: failuresKey) + 1, forKey: failuresKey)
+        case .updated, .unchanged: defaults.removeObject(forKey: failuresKey)
+        case .superseded, .sample: break
+        }
+    }
+
+    /// Meldet den Nachtlauf an (frühestens 2:30, nur mit Netz). iOS startet ihn nur, wenn das Gerät sonst ruht.
+    static func scheduleProcessing() {
+        guard !FormaApp.isUITest else { return }
+        let request = BGProcessingTaskRequest(identifier: processingIdentifier)
+        request.requiresNetworkConnectivity = true
+        request.requiresExternalPower = false
+        request.earliestBeginDate = Calendar.autoupdatingCurrent.nextDate(
+            after: .now, matching: DateComponents(hour: 2, minute: 30), matchingPolicy: .nextTime)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    private final class TaskBox: @unchecked Sendable {
+        let task: BGTask
+        init(_ task: BGTask) { self.task = task }
+    }
+
+    /// Muss beim Start laufen, bevor die App fertig geladen ist.
+    static func registerProcessing() {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: processingIdentifier, using: nil) { @Sendable task in
+            let box = TaskBox(task)
+            let work = Task { @MainActor in
+                scheduleProcessing()
+                await processingWork?()
+                box.task.setTaskCompleted(success: !Task.isCancelled)
+            }
+            box.task.expirationHandler = { work.cancel() }
+        }
     }
 
     private static func message(for error: any Error) -> String {

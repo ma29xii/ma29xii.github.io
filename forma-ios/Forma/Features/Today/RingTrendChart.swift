@@ -73,6 +73,7 @@ struct RingTrendCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var range = RingTrendRange.week
     @State private var expanded = false
+    @State private var selection: Date?
 
     var body: some View {
         let domain = range.domain(ending: anchor)
@@ -142,6 +143,14 @@ struct RingTrendCard: View {
         let high = values.max() ?? 0
         let margin = max((high - low) * 0.12, max(abs(high), 1) * 0.03)
         let showWeekLabels = percentScale && range == .week && !typeSize.isAccessibilitySize
+        let plotted = points.map { point in
+            (center: insightDayCenter(showsWeeklyMeans
+                ? min(max(point.date.adding(days: 3), domain.lowerBound), domain.upperBound) : point.date),
+             value: point.value)
+        }
+        let picked = selection.flatMap { target in
+            ChartScrubRules.nearest(to: target, in: plotted, maxDistance: (showsWeeklyMeans ? 4 : 1) * 86_400) { $0.center }
+        }
         return VStack(alignment: .leading, spacing: Space.s1) {
             Chart {
                 if let usual {
@@ -197,6 +206,8 @@ struct RingTrendCard: View {
                     }
                 }
             }
+            .chartScrub(selection: $selection, snapped: picked?.center,
+                        text: picked.map { ChartScrubRules.dayLabel($0.center, valueText($0.value)) })
             .frame(height: 180)
             // Randdaten außerhalb der Zeichenfläche halten, damit der erste und letzte Tag vollständig sichtbar sind.
             HStack(alignment: .top, spacing: Space.s2) {
@@ -294,6 +305,7 @@ struct RingStrainPath: View {
     let end: Date
     let history: [DayMetrics]
     let tint: Color
+    @State private var selection: Date?
 
     var body: some View {
         let endDay = end.startOfDay
@@ -360,8 +372,12 @@ struct RingStrainPath: View {
     }
 
     private func chart(_ path: [InsightDay<StrainInsight>], start: Date) -> some View {
-        Chart {
-            ForEach(insightSegments(path), id: \.date) { point in
+        let segments = insightSegments(path)
+        let picked = selection.flatMap { target in
+            ChartScrubRules.nearest(to: target, in: segments, maxDistance: 86_400) { insightDayCenter($0.date) }
+        }
+        return Chart {
+            ForEach(segments, id: \.date) { point in
                 let x = PlottableValue.value("Tag", insightDayCenter(point.date))
                 let short = point.value.short.mean
                 let long = point.value.long.mean
@@ -388,6 +404,10 @@ struct RingStrainPath: View {
         .insightDateAxis(from: start, through: end, stride: 7)
         .chartYScale(domain: 0.0...100.0)
         .chartYAxis { insightScale([0, 50, 100]) }
+        .chartScrub(selection: $selection, snapped: picked.map { insightDayCenter($0.date) },
+                    text: picked.map {
+                        ChartScrubRules.dayLabel($0.date, "7 T. \(Format.number($0.value.short.mean, decimals: 1)) · 28 T. \(Format.number($0.value.long.mean, decimals: 1))")
+                    })
         .frame(height: 168)
         .accessibilityLabel("Strain im Vergleich über 7 und 28 Tage")
         .accessibilityIdentifier("strain.path.chart")
@@ -397,6 +417,7 @@ struct RingStrainPath: View {
 struct RingSleepConsistency: View {
     let end: Date
     let history: [DayMetrics]
+    @State private var selection: Date?
 
     // InsightHistory bereinigt auch die Schlafphasen. Nur das angezeigte Fenster vorbereiten.
     nonisolated static func relevantDays(endingAt end: Date, history: [DayMetrics]) -> [DayMetrics] {
@@ -445,7 +466,11 @@ struct RingSleepConsistency: View {
     }
 
     private func chart(_ nights: [InsightDay<SleepConsistency.Times>], start: Date) -> some View {
-        Chart {
+        let measured = nights.filter { $0.value != nil }
+        let picked = selection.flatMap { target in
+            ChartScrubRules.nearest(to: target, in: measured, maxDistance: 86_400) { insightDayCenter($0.date) }
+        }
+        return Chart {
             ForEach(nights) { night in
                 if let times = night.value {
                     let x = PlottableValue.value("Aufwachtag", insightDayCenter(night.date))
@@ -477,6 +502,10 @@ struct RingSleepConsistency: View {
                 }
             }
         }
+        .chartScrub(selection: $selection, snapped: picked.map { insightDayCenter($0.date) },
+                    text: picked.flatMap { night in
+                        night.value.map { ChartScrubRules.dayLabel(night.date, "\(Format.clock($0.start)) – \(Format.clock($0.end))") }
+                    })
         .frame(height: 168)
         .accessibilityLabel("Bett- und Aufwachzeiten über 14 Nächte")
         .accessibilityIdentifier("sleep.consistency.chart")

@@ -56,8 +56,8 @@ private struct FoodHomeContent: View {
     @Query private var entries: [FoodEntry]
     @Query private var water: [FoodWaterEntry]
     @Query private var planned: [FoodPlanItem]
-    @Query(sort: \FoodFast.start, order: .reverse) private var fasts: [FoodFast]
-    @Query(sort: \FoodWeightEntry.date, order: .reverse) private var weights: [FoodWeightEntry]
+    @Query private var fasts: [FoodFast]
+    @Query private var weights: [FoodWeightEntry]
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(DataHub.self) private var hub
@@ -72,9 +72,14 @@ private struct FoodHomeContent: View {
     @AppStorage(FoodSettings.adaptiveTargetKey) private var adaptiveTarget = 0.0
     @AppStorage(FoodSettings.waterGoalKey) private var waterGoal = FoodSettings.defaultWaterMl
     @AppStorage(MealPlanSettings.mealsKey) private var mealsPerDay = MealPlanSettings.defaultMeals
+    @AppStorage(FoodMealReminder.enabledKey) private var mealReminders = false
     @State private var route: FoodHomeRoute?
     @State private var addRequest: FoodAddRequest?
     @State private var editing: FoodEntry?
+    @Namespace private var photoZoom
+    @State private var templateMeal: FoodMeal?
+    @State private var savingTemplate: FoodMeal?
+    @State private var templateName = ""
     @State private var barsVisible = false
     @State private var scroll = FoodScrollState()
     @State private var waterTaps = 0
@@ -91,6 +96,9 @@ private struct FoodHomeContent: View {
         _water = Query(filter: #Predicate<FoodWaterEntry> { $0.date >= day && $0.date < end },
                        sort: \FoodWaterEntry.date)
         _planned = Query(filter: #Predicate<FoodPlanItem> { $0.day >= day && $0.day < end && $0.loggedAt == nil })
+        // Die Seite braucht nur die laufende Fastenzeit und die letzte Wiegung.
+        _fasts = Query(FoodLibrary.newestFasts(limit: 3))
+        _weights = Query(FoodLibrary.newestWeights(limit: 1))
     }
 
     private var goal: FoodGoal {
@@ -98,6 +106,11 @@ private struct FoodHomeContent: View {
         let measuredToday = hub.today
         let activity = measuredToday.date == day ? measuredToday.activeEnergy : nil
         return FoodGoal.forDay(day, birthYear: birthYear, weight: weight, height: height, sex: sex, activeEnergy: activity)
+    }
+
+    /// Ändert sich, wenn die Erinnerung an/aus geht oder eine Mahlzeit ihren ersten Eintrag bekommt.
+    private var reminderState: String {
+        "\(mealReminders)|" + Set(entries.map(\.mealRaw)).sorted().joined(separator: ",")
     }
 
     private static func entryID(_ entry: FoodEntry) -> String { "entry-\(String(describing: entry.persistentModelID))" }
@@ -158,6 +171,12 @@ private struct FoodHomeContent: View {
                 FoodMealHeader(section: section) { addRequest = FoodAddRequest(meal: section.meal) }
                     .contextMenu {
                         Button { copyMeal(section.meal) } label: { Label("Von gestern übernehmen", systemImage: "doc.on.doc") }
+                        Button { templateMeal = section.meal } label: { Label("Vorlage einfügen", systemImage: "square.stack") }
+                        if entries.contains(where: { $0.meal == section.meal }) {
+                            Button { templateName = ""; savingTemplate = section.meal } label: {
+                                Label("Als Vorlage sichern", systemImage: "square.and.arrow.down")
+                            }
+                        }
                     }
                     .foodRow(top: Space.s5, bottom: Space.s1)
                 if section.rows.isEmpty {
@@ -226,6 +245,10 @@ private struct FoodHomeContent: View {
             case .goals: FoodGoalsView(target: target, proteinAuto: current.proteinGrams, carbsAuto: current.carbGrams)
             }
         }
+        .task(id: reminderState) {
+            guard !app.isDemo, !FormaApp.isUITest, Calendar.forma.isDateInToday(day) else { return }
+            await FoodMealReminderCenter.refresh(enabled: mealReminders, logged: Set(entries.map(\.meal)))
+        }
         .environment(\.foodLogDay, day)
         .environment(\.foodRemainingKcal, FoodSum(entries.map(\.energy)).remaining(of: target))
         .sheet(item: $addRequest) { request in
@@ -236,7 +259,22 @@ private struct FoodHomeContent: View {
             case .search: FoodScanSheet(startInSearch: true, meal: request.meal)
             }
         }
-        .sheet(item: $editing) { FoodEntryEditSheet(entry: $0) }
+        .sheet(item: $editing) { entry in
+            // Mit Foto wächst das Blatt aus der Karte; ohne Foto gilt die normale Blatt-Animation.
+            if entry.photoFile != nil {
+                FoodEntryEditSheet(entry: entry)
+                    .navigationTransition(.zoom(sourceID: Self.entryID(entry), in: photoZoom))
+            } else {
+                FoodEntryEditSheet(entry: entry)
+            }
+        }
+        .sheet(item: $templateMeal) { FoodTemplateSheet(meal: $0, day: day) }
+        .alert("Als Vorlage sichern", isPresented: Binding(get: { savingTemplate != nil },
+                                                          set: { if !$0 { savingTemplate = nil } })) {
+            TextField("Name", text: $templateName)
+            Button("Sichern") { if let meal = savingTemplate { saveTemplate(meal) } }
+            Button("Abbrechen", role: .cancel) {}
+        }
         .alert("Eintrag konnte nicht gelöscht werden", isPresented: $deleteError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -273,6 +311,7 @@ private struct FoodHomeContent: View {
             let entry = entries.first { Self.entryID($0) == row.id }
             Button { editing = entry } label: { FoodMealRowView(row: row) }
                 .buttonStyle(FormaPressStyle(scale: 0.98))
+                .matchedTransitionSource(id: row.id, in: photoZoom)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(row.title)
                 .accessibilityHint("Menge ändern")
@@ -349,6 +388,13 @@ private struct FoodHomeContent: View {
         } catch {
             saveError = true
         }
+    }
+
+    private func saveTemplate(_ meal: FoodMeal) {
+        let source = entries.filter { $0.meal == meal }
+        let name = templateName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let item = FoodTemplate.item(name: name.isEmpty ? meal.title : name, entries: source) else { return }
+        do { try FoodEntry.saveChange(in: context) { context.insert(item) } } catch { saveError = true }
     }
 
     private func repeatEntry(_ entry: FoodEntry, in meal: FoodMeal?) {

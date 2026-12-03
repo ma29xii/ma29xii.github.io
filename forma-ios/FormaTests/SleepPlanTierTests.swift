@@ -76,9 +76,11 @@ final class SleepPlanTierTests: XCTestCase {
         XCTAssertEqual(SleepPlanner().need(measured: measured).tier, .estimated)
     }
 
-    func testImplausibleSleepDebtGivesNoMeasurementButStillAPlan() {
+    /// Die Schuld bestimmt nur den Zuschlag (höchstens 1 h); ein hoher Schuldwert macht den Bedarf nicht ungültig.
+    /// Ungültig ist nur ein Bedarf außerhalb von 0 bis 14 h.
+    func testImplausibleSleepNeedGivesNoMeasurementButStillAPlan() {
         var scores = ScoreEngine.scores(today: DayMetrics(date: date(11, 20), activeEnergy: 900), history: [])
-        scores.sleepNeed = 8 * 3600
+        scores.sleepNeed = 15 * 3600
         scores.sleepDebt = 8 * 24 * 3600
         let history = (13...19).map { day in
             DayMetrics(date: date(11, day),
@@ -88,6 +90,18 @@ final class SleepPlanTierTests: XCTestCase {
         let measured = CoachEngine.measuredSleepNeed(scores, strainAvailable: true, history: history)
         XCTAssertNil(measured)
         XCTAssertEqual(SleepPlanner().need(measured: measured).duration, base)
+    }
+
+    func testHugeSleepDebtDoesNotInvalidateTheMeasuredNeed() {
+        var scores = ScoreEngine.scores(today: DayMetrics(date: date(11, 20), activeEnergy: 900), history: [])
+        scores.sleepNeed = 8 * 3600
+        scores.sleepDebt = 8 * 24 * 3600
+        let history = (13...19).map { day in
+            DayMetrics(date: date(11, day),
+                       sleep: SleepNight(start: date(11, day - 1, 23), end: date(11, day, 6),
+                                         segments: [], reportedAsleep: 7 * 3600))
+        }
+        XCTAssertEqual(CoachEngine.measuredSleepNeed(scores, strainAvailable: true, history: history), 8 * 3600)
     }
 
     func testReminderWindowExistsWithBaseNeed() throws {

@@ -56,8 +56,9 @@ struct FoodEntryView: View {
         self.fromCache = fromCache
         self.onSave = onSave
         _meal = State(initialValue: meal ?? .current())
-        _amountText = State(initialValue: product.canUseServings ? "1" : "100")
-        _unit = State(initialValue: product.canUseServings ? .servings : .base)
+        // Gramm zuerst: so wiegt man ein; Portion nur, wenn es keine Angabe je 100 g gibt.
+        _amountText = State(initialValue: product.canUseBase ? "100" : "1")
+        _unit = State(initialValue: product.canUseBase ? .base : .servings)
     }
 
     private var amount: Double? { FoodText.decimal(amountText) }

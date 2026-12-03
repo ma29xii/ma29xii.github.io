@@ -1,27 +1,6 @@
-import SwiftData
 import SwiftUI
 
-private struct CoachPillAccessory<Pill: View>: ViewModifier {
-    let visible: Bool
-    @ViewBuilder let pill: () -> Pill
-
-    func body(content: Content) -> some View {
-        // `isEnabled:` gibt es erst ab iOS 26.1. Darunter bleibt die Pille immer da.
-        if #available(iOS 26.1, *) {
-            content.tabViewBottomAccessory(isEnabled: visible, content: pill)
-        } else {
-            content.tabViewBottomAccessory(content: pill)
-        }
-    }
-}
-
-extension View {
-    func coachPillAccessory<Pill: View>(visible: Bool, @ViewBuilder _ pill: @escaping () -> Pill) -> some View {
-        modifier(CoachPillAccessory(visible: visible, pill: pill))
-    }
-}
-
-/// Die Aktionen hinter dem „+“ in der Pille: 4 bis 6, nach Uhrzeit und Tageszustand. Reine Regeln, testbar.
+/// Die Aktionen hinter dem „+“ neben dem Health-Tab: 4 bis 6, nach Uhrzeit und Tageszustand. Reine Regeln, testbar.
 enum PillPlusRules {
     static let minActions = 4
     static let maxActions = 6
@@ -41,8 +20,8 @@ enum PillPlusRules {
     }
 }
 
-/// Die Eingabe-Pille „Frag den Coach“ in der Tab-Leiste, einzeilig mit „+“ rechts. Tippen öffnet den Chat im Vollbild,
-/// mit Zoom aus der Pille. Das „+“ zeigt die Aktionen der Stunde und „Mehr“; Langes Drücken auf die Pille bleibt als Abkürzung.
+/// Die Eingabe-Pille „Frag den Coach“ im Dock, einzeilig und klein. Tippen öffnet den Chat im Vollbild, mit Zoom aus der Pille.
+/// Langes Drücken zeigt die Schnellaktionen als Abkürzung; das runde „+“ neben dem Health-Tab (`DockPlusButton`) zeigt die Aktionen der Stunde.
 struct CoachAskPill: View {
     static let sourceID = "dock.coach"
 
@@ -50,76 +29,29 @@ struct CoachAskPill: View {
     let onOpen: () -> Void
     let onAction: (QuickAction) -> Void
 
-    @Query private var weights: [FoodWeightEntry]
-    @Query private var meals: [FoodEntry]
-    @Query private var waters: [FoodWaterEntry]
-    @Query private var sessions: [WorkoutSession]
-
-    init(namespace: Namespace.ID, onOpen: @escaping () -> Void, onAction: @escaping (QuickAction) -> Void) {
-        self.namespace = namespace
-        self.onOpen = onOpen
-        self.onAction = onAction
-        let start = Calendar.forma.startOfDay(for: .now)
-        _weights = Query(filter: #Predicate<FoodWeightEntry> { $0.date >= start })
-        _meals = Query(filter: #Predicate<FoodEntry> { $0.date >= start })
-        _waters = Query(filter: #Predicate<FoodWaterEntry> { $0.date >= start })
-        _sessions = Query(filter: #Predicate<WorkoutSession> { $0.start >= start })
-    }
-
-    private var day: NextActionRules.Day {
-        NextActionRules.Day(
-            hour: Calendar.forma.component(.hour, from: .now), hasWeight: !weights.isEmpty, hasMeal: !meals.isEmpty,
-            waterMilliliters: waters.reduce(0) { $0 + $1.milliliters }, trainedToday: !sessions.isEmpty)
-    }
-
     var body: some View {
-        HStack(spacing: 0) {
-            Button(action: onOpen) {
-                HStack(spacing: Space.s2) {
-                    Image(systemName: "sparkles")
-                    Text("Frag den Coach")
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .font(.system(.footnote, weight: .medium))
-                .foregroundStyle(Theme.textSecondary)
-                .padding(.leading, Space.s3)
-                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                .contentShape(Rectangle())
+        Button(action: onOpen) {
+            HStack(spacing: Space.s1) {
+                Image(systemName: "sparkles")
+                Text("Frag den Coach")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
-            .buttonStyle(.plain)
-            .contextMenu {
-                Section("Essen") { actions(QuickAction.foodGroup) }
-                Section("Körper") { actions(QuickAction.bodyGroup) }
-            }
-            .matchedTransitionSource(id: Self.sourceID, in: namespace)
-            .accessibilityLabel("Frag den Coach")
-            .accessibilityHint("Öffnet den Chat. Gedrückt halten zeigt Schnellaktionen.")
-            .accessibilityIdentifier("dock.coach")
-
-            plusMenu
+            .font(.system(.caption, weight: .medium))
+            .foregroundStyle(Theme.textSecondary)
+            .padding(.horizontal, Space.s3)
+            .frame(maxWidth: .infinity, minHeight: DockMetrics.pillHeight)
+            .contentShape(Capsule())
         }
-    }
-
-    private var plusMenu: some View {
-        let day = day
-        return Menu {
-            ForEach(PillPlusRules.actions(for: day)) { action in
-                Button(NextActionRules.title(for: action, day: day), systemImage: action.systemImage) { onAction(action) }
-            }
-            Menu("Mehr", systemImage: "ellipsis") {
-                Section("Essen") { actions(QuickAction.foodGroup) }
-                Section("Körper") { actions(QuickAction.bodyGroup) }
-            }
-        } label: {
-            Image(systemName: "plus")
-                .font(.system(.footnote, weight: .semibold))
-                .foregroundStyle(Theme.textPrimary)
-                .frame(width: 44, height: 36)
-                .contentShape(Rectangle())
+        .buttonStyle(.plain)
+        .contextMenu {
+            Section("Essen") { actions(QuickAction.foodGroup) }
+            Section("Körper") { actions(QuickAction.bodyGroup) }
         }
-        .accessibilityLabel("Schnellaktionen")
-        .accessibilityIdentifier("dock.plus")
+        .matchedTransitionSource(id: Self.sourceID, in: namespace)
+        .accessibilityLabel("Frag den Coach")
+        .accessibilityHint("Öffnet den Chat. Gedrückt halten zeigt Schnellaktionen.")
+        .accessibilityIdentifier("dock.coach")
     }
 
     private func actions(_ list: [QuickAction]) -> some View {

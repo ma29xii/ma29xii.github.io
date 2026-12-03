@@ -6,6 +6,7 @@ struct SleepPlanView: View {
     let fallback: SleepPlanner
     private let store: UserDefaults
     @Query private var meals: [FoodEntry]
+    @Query private var caffeine: [CaffeineEntry]
     @Environment(DataHub.self) private var hub
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var editing: WakeSelection? = nil
@@ -17,6 +18,14 @@ struct SleepPlanView: View {
         self.store = store
         let cutoff = Date.now.addingTimeInterval(-30 * 86_400)
         _meals = Query(filter: #Predicate<FoodEntry> { $0.date >= cutoff })
+        _caffeine = Query(filter: #Predicate<CaffeineEntry> { $0.date >= cutoff })
+    }
+
+    private func evening(bed: Date?, now: Date) -> SleepEvening? {
+        guard let bed else { return nil }
+        return SleepEvening.make(caffeine: caffeine.map { Caffeine.Intake(time: $0.date, milligrams: $0.milligrams) },
+                                 alcohol: meals.compactMap { entry in entry.alcoholGrams.map { (date: entry.date, grams: $0) } },
+                                 bed: bed, now: now)
     }
 
     /// Abstand der letzten Mahlzeit zur Bettzeit, gelernt aus den letzten zwei Wochen (Standard drei Stunden).
@@ -59,7 +68,8 @@ struct SleepPlanView: View {
     }
 
     private var need: SleepPlanner.Need { hub.sleepNeed(for: plan) }
-    private var sleepNeed: TimeInterval { need.duration }
+    /// Bedarf für heute Nacht (nach Nickerchen); der Bedarfsregler zeigt weiter den vollen Wert `need.duration`.
+    private var sleepNeed: TimeInterval { need.tonight }
 
     private var plan: SleepPlanner {
         get { SleepPlanner.restore(savedPlan, fallback: fallback) }
@@ -80,6 +90,7 @@ struct SleepPlanView: View {
                 SleepPlanSummary(title: "Nächste Nacht", window: next, calendar: calendar, wake: wake,
                                  badge: need.tier.badge)
                 landingSection(bed: next?.bed)
+                SleepEveningSection(need: need, evening: evening(bed: next?.bed, now: context.date))
                 SleepComfortSection(window: next, need: need, age: hub.person.age(at: context.date))
                 needEditor(plan: plan)
                 VStack(alignment: .leading, spacing: Space.s2) {

@@ -27,7 +27,9 @@ final class CoachFixTests: XCTestCase {
     }
 
     func testMeasuredZeroSleepDebtIsShownWithoutStrainAndNeedIsMissing() {
-        let context = makeContext(today: DayMetrics(date: date), history: (1...4).reversed().map { measuredNight(daysAgo: $0) },
+        // Schlafschuld braucht mindestens `sleepDebtMinimumNights` Nächte (5 von 14); Schlafbedarf bleibt ohne Belastung leer.
+        let context = makeContext(today: DayMetrics(date: date),
+                                  history: (1...ScoreEngine.sleepDebtMinimumNights).reversed().map { measuredNight(daysAgo: $0) },
                                   recovery: false, strain: false)
         XCTAssertEqual(CoachEngine.contextSummary(context, for: "Schlafbedarf und Schlafschuld?"), """
         Schlafbedarf: keine Messung

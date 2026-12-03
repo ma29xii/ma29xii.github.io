@@ -24,9 +24,9 @@ private extension View {
 extension IllnessSignal.Level {
     var tint: Color {
         switch self {
-        case .normal: Theme.younger
-        case .watch: Theme.warning
-        case .fighting: Theme.older
+        case .normal: Theme.recoveryHigh
+        case .watch: Theme.recoveryMid
+        case .fighting: Theme.recoveryLow
         }
     }
 }
@@ -67,11 +67,8 @@ struct BodySignalsTile: View {
                         Text(signal.level.title)
                             .font(.formaSection)
                             .foregroundStyle(tint)
-                        if !signal.flagged.isEmpty {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: Space.s2, alignment: .leading)],
-                                      alignment: .leading, spacing: Space.s2) {
-                                ForEach(signal.flagged, id: \.kind) { chip($0, tint: tint) }
-                            }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: Space.s2)], spacing: Space.s2) {
+                            ForEach(signal.readings.prefix(4), id: \.kind) { field($0, level: signal.level) }
                         }
                     } else {
                         Text("Keine Messung").font(.formaBody).foregroundStyle(Theme.textSecondary)
@@ -91,19 +88,26 @@ struct BodySignalsTile: View {
         .accessibilityIdentifier("today.bodysignals")
     }
 
-    private func chip(_ reading: IllnessSignal.Reading, tint: Color) -> some View {
-        HStack(spacing: Space.s1) {
-            Image(systemName: reading.isAboveNormal ? "arrow.up" : "arrow.down")
-                .font(.system(.caption2, weight: .bold))
-            Text(reading.kind.title).font(.formaMicro)
+    /// Ein Feld je Signal: Punkt in der Stufenfarbe (auffällig) oder grün (im eigenen Bereich), darunter der Messwert.
+    private func field(_ reading: IllnessSignal.Reading, level: IllnessSignal.Level) -> some View {
+        VStack(alignment: .leading, spacing: Space.s1) {
+            HStack(spacing: Space.s1) {
+                Circle()
+                    .fill(reading.isFlagged ? level.tint : Theme.recoveryHigh)
+                    .frame(width: 7, height: 7)
+                Text(reading.kind.title)
+                    .font(.formaMicro)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
             Text(Format.number(reading.value, decimals: reading.kind.decimals))
-                .font(.formaMicro.monospacedDigit())
+                .font(.formaValue.monospacedDigit())
+                .foregroundStyle(reading.isFlagged ? level.tint : Theme.textPrimary)
         }
-        .foregroundStyle(tint)
-        .padding(.horizontal, Space.s2)
-        .padding(.vertical, Space.s1)
-        .background(tint.opacity(0.16), in: Capsule())
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(Space.s2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.track, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     nonisolated static func spoken(_ signal: IllnessSignal?) -> String {
@@ -137,6 +141,7 @@ struct BodySignalsDetail: View {
                 .accessibilityElement(children: .combine)
             }
             IllnessAssessmentSection(assessment: IllnessAssessment.current(day: snapshot.day, history: snapshot.history))
+            RecoveryTimeCard()
             AlcoholEffectCard()
             RecoveryIndexCard()
             ForEach(IllnessSignal.Kind.allCases, id: \.self) { kind in
@@ -203,7 +208,7 @@ struct BodySignalsDetail: View {
                         .frame(maxWidth: .infinity, alignment: .bottom)
                     }
                 }
-                .frame(height: 70, alignment: .bottom)
+                .frame(minHeight: 70, alignment: .bottom)
             }
             .padding(Space.card)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -345,9 +350,7 @@ struct CalmTimeTile: View {
                                 .font(.formaCaptionStrong)
                                 .foregroundStyle(info.stressed > 0 ? StressZone.high.tint : Theme.textSecondary)
                         }
-                        zoneBar(info)
-                            .frame(height: 10)
-                            .accessibilityHidden(true)
+                        CalmDayBand(slots: signals.stressSlots, dayStart: signals.day.date.startOfDay)
                     } else {
                         Text("Keine Messung").font(.formaBody).foregroundStyle(Theme.textSecondary)
                     }
@@ -364,23 +367,6 @@ struct CalmTimeTile: View {
         .accessibilityValue(info.map { "\(Format.duration($0.calm)) ruhig, \(Format.duration($0.stressed)) gestresst" }
                             ?? "Keine Messung")
         .accessibilityIdentifier("today.calmtime")
-    }
-
-    /// Anteile der gemessenen Zeit; Lücken zählen nicht mit.
-    private func zoneBar(_ info: CalmTimeInfo) -> some View {
-        GeometryReader { proxy in
-            let parts: [(TimeInterval, Color)] = [(info.calm, StressZone.low.tint),
-                                                  (info.medium, StressZone.medium.tint),
-                                                  (info.stressed, StressZone.high.tint)].filter { $0.0 > 0 }
-            let usable = max(0, proxy.size.width - CGFloat(parts.count - 1) * 2)
-            HStack(spacing: 2) {
-                ForEach(parts.indices, id: \.self) { index in
-                    Capsule()
-                        .fill(parts[index].1)
-                        .frame(width: usable * parts[index].0 / info.measured)
-                }
-            }
-        }
     }
 }
 
@@ -399,7 +385,11 @@ struct StreakTile: View {
         DashboardCard {
             VStack(alignment: .leading, spacing: Space.s3) {
                 SmartTileHeader(title: "Serie", icon: "flame")
-                HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
+                HStack(alignment: .center, spacing: Space.s2) {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 34))
+                        .foregroundStyle(streak.days > 0 ? Theme.older : Theme.track)
+                        .accessibilityHidden(true)
                     Text("\(streak.days)")
                         .font(.formaDisplay)
                         .foregroundStyle(streak.days > 0 ? Theme.textPrimary : Theme.textSecondary)

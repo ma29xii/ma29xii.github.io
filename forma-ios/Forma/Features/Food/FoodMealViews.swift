@@ -112,7 +112,7 @@ struct FoodPhotoCard: View {
         .clipShape(RoundedRectangle(cornerRadius: Radius.plate, style: .continuous))
         .task(id: row.photoFile) {
             let file = row.photoFile
-            image = await Task.detached { FoodPhotoStore.load(file) }.value
+            image = await Task.detached { FoodPhotoStore.thumbnail(file) }.value
         }
     }
 }

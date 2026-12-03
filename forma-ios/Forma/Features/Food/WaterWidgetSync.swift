@@ -53,6 +53,7 @@ enum WaterWidgetSync {
             try store.publish(milliliters: total, goalMilliliters: goal, including: pending, at: now, calendar: calendar)
             try store.acknowledge(pending)
             WidgetCenter.shared.reloadTimelines(ofKind: WaterWidgetStore.widgetKind)
+            WidgetBridge.reloadVariantWidgets()
         } catch {
             // App Group nicht erreichbar oder Speichern fehlgeschlagen: nichts verlieren, später erneut versuchen.
         }

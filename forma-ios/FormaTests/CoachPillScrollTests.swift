@@ -29,3 +29,14 @@ final class PillPlusRulesTests: XCTestCase {
         XCTAssertTrue(PillPlusRules.actions(for: .init(hour: 21, hasWeight: true, hasMeal: true)).prefix(2).contains(.sleepPlan))
     }
 }
+
+final class DockMetricsTests: XCTestCase {
+    func testPillAndPlusAreEquallyTallAndDockIsNarrow() {
+        XCTAssertEqual(DockMetrics.plusSize, DockMetrics.pillHeight)
+        XCTAssertGreaterThanOrEqual(DockMetrics.tabWidth, 44)
+        XCTAssertGreaterThanOrEqual(DockMetrics.pillHeight + DockMetrics.tabHeight, 0)
+        // Schmale Kapsel in der Mitte, nicht Rand zu Rand: deutlich unter der iPhone-Breite von 393 pt.
+        XCTAssertLessThan(DockMetrics.rowWidth(tabs: 3), 200)
+        XCTAssertEqual(DockMetrics.rowWidth(tabs: 3), 180)
+    }
+}

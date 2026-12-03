@@ -7,7 +7,8 @@ struct DayWidgetSnapshot: Codable, Equatable, Sendable {
     /// Beginn des Kalendertags, für den die Werte gelten.
     var day: Date
     var healthAge: Double?
-    var chronologicalAge: Double?
+    /// Datensparsam: nicht das Kalenderalter selbst, nur der Abstand zum Health Age (Jahre, positiv = älter).
+    var healthAgeDelta: Double?
     var steps: Int?
     var stepGoal: Int?
     var sleepMinutes: Int?
@@ -28,7 +29,9 @@ struct DayWidgetSnapshot: Codable, Equatable, Sendable {
         self.updatedAt = updatedAt
         self.day = day
         self.healthAge = Self.finite(healthAge, in: 0...150)
-        self.chronologicalAge = Self.finite(chronologicalAge, in: 0...150)
+        if let age = self.healthAge, let calendarAge = Self.finite(chronologicalAge, in: 0...150) {
+            self.healthAgeDelta = age - calendarAge
+        }
         self.steps = Self.whole(steps, in: 0...200_000)
         self.stepGoal = Self.whole(stepGoal, in: 1...200_000)
         self.sleepMinutes = Self.whole(sleepMinutes, in: 0...1_440)
@@ -63,10 +66,7 @@ struct DayWidgetSnapshot: Codable, Equatable, Sendable {
     }
 
     /// Jahre, positiv = älter als der Kalender.
-    var healthAgeDifference: Double? {
-        guard let healthAge, let chronologicalAge else { return nil }
-        return healthAge - chronologicalAge
-    }
+    var healthAgeDifference: Double? { healthAge == nil ? nil : healthAgeDelta }
 
     private static func finite(_ value: Double?, in range: ClosedRange<Double>) -> Double? {
         value.flatMap { $0.isFinite && range.contains($0) ? $0 : nil }

@@ -17,6 +17,8 @@ struct FoodGoalsView: View {
     @AppStorage(FoodSettings.proteinGoalKey) private var protein = 0.0
     @AppStorage(FoodSettings.carbsGoalKey) private var carbs = 0.0
     @AppStorage(FoodSettings.fatGoalKey) private var fat = 0.0
+    @AppStorage(FoodMealReminder.enabledKey) private var mealReminders = false
+    @Environment(AppState.self) private var app
 
     var body: some View {
         let split = FoodMacroGoals.automatic(kcal: target)
@@ -49,10 +51,27 @@ struct FoodGoalsView: View {
                 Text("Makros pro Tag").formaLabelStyle()
             }
             .listRowBackground(Theme.card)
+
+            Section {
+                Toggle("Ans Eintragen erinnern", isOn: $mealReminders)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("food.reminders")
+            } header: {
+                Text("Erinnerung").formaLabelStyle()
+            }
+            .listRowBackground(Theme.card)
         }
         .formaScreen()
         .navigationTitle("Ziele")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: mealReminders) { _, enabled in
+            guard !app.isDemo, !FormaApp.isUITest else { return }
+            Task { @MainActor in
+                if enabled { _ = await CoachNotifier.requestPermission() }
+                // Heutige Einträge kennt erst das Tagebuch; es plant beim Zurückkehren neu.
+                await FoodMealReminderCenter.refresh(enabled: mealReminders, logged: [])
+            }
+        }
     }
 
     private func goalRow(_ title: String, value: Binding<Double>, automatic: Double) -> some View {

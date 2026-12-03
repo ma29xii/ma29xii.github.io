@@ -251,6 +251,13 @@ struct WorkoutSummary: Equatable, Sendable, Identifiable, Codable {
             && abs(end.timeIntervalSince(other.end)) <= 5 * 60
     }
 
+    /// Gleiche Zeit (Start und Ende je höchstens 5 Minuten daneben), Art egal: dieselbe Einheit aus zwei Quellen.
+    func isSameSession(as other: Self) -> Bool {
+        if id == other.id { return true }
+        guard duration > 0, other.duration > 0 else { return false }
+        return abs(start.timeIntervalSince(other.start)) <= 5 * 60 && abs(end.timeIntervalSince(other.end)) <= 5 * 60
+    }
+
     static func totalDuration(_ workouts: [Self], from lower: Date = .distantPast,
                               until upper: Date = .distantFuture) -> TimeInterval {
         SleepNight.unionLength(workouts.compactMap {

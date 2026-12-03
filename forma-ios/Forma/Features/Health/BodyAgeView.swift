@@ -517,7 +517,12 @@ private struct HealthAgeTrendCard: View {
         .accessibilityIdentifier("health.age.trend")
     }
 
-    private var selected: BodyAge.Estimate? { points.last }
+    @State private var scrub: Date?
+
+    private var picked: BodyAge.Estimate? {
+        scrub.flatMap { ChartScrubRules.nearest(to: $0, in: points, maxDistance: 4 * 86_400, at: \.date) }
+    }
+    private var selected: BodyAge.Estimate? { picked ?? points.last }
 
     private var chart: some View {
         let last = points[points.count - 1]
@@ -565,6 +570,7 @@ private struct HealthAgeTrendCard: View {
                 }
             }
             .chartYScale(domain: scale)
+            .chartScrub(selection: $scrub, snapped: picked?.date, text: nil)
             .chartXAxis {
                 AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { _ in
                     AxisValueLabel(format: .dateTime.day().month(.abbreviated))

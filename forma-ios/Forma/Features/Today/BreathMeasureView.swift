@@ -4,9 +4,15 @@ import SwiftUI
 struct BreathMeasureView: View {
     let title: String
     let onDone: (Double?) -> Void
-    @State private var source: ChestSource = DeviceChestSource()
-    @State private var samples: [Double] = []
+    /// Sensor erst beim Start anlegen (ein `@State`-Anfangswert würde bei jedem `init` einen neuen Manager bauen).
+    @State private var source: ChestSource?
+    /// Keine Ansichtszustände: 20 Proben pro Sekunde sollen die Ansicht nicht neu aufbauen.
+    @State private var samples = SampleBox()
     @State private var start = Date.now
+
+    @MainActor final class SampleBox {
+        var values: [Double] = []
+    }
 
     nonisolated static let duration = 30.0
 
@@ -43,17 +49,21 @@ struct BreathMeasureView: View {
         }
         .task {
             start = .now
-            source.start { samples.append($0) }
+            let box = samples
+            let chest = source ?? DeviceChestSource()
+            source = chest
+            chest.start { box.values.append($0) }
             do { try await Task.sleep(for: .seconds(Self.duration)) } catch { return }
             finish(measured: true)
         }
-        .onDisappear { source.stop() }
+        .onDisappear { source?.stop() }
     }
 
     private func finish(measured: Bool) {
-        source.stop()
+        source?.stop()
+        let values = samples.values
         let rate = measured
-            ? BreathRateEstimator.rate(samples: samples, sampleRate: Double(samples.count) / Self.duration)
+            ? BreathRateEstimator.rate(samples: values, sampleRate: Double(values.count) / Self.duration)
             : nil
         onDone(rate)
     }

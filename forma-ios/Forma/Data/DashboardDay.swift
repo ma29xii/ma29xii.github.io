@@ -45,7 +45,7 @@ struct DashboardDay: Sendable {
     static func sleepScore(_ day: DayMetrics, history: [DayMetrics]) -> Int? {
         guard let night = day.sleep, night.asleep > 0,
               let need = ScoreEngine.measuredNeedForLastNight(on: day.date, history: history) else { return nil }
-        return ScoreEngine.sleepScore(night, need: need)
+        return ScoreEngine.sleepScore(night, need: need, napCredit: ScoreEngine.napCredit(day.napSeconds ?? 0))
     }
 
     var sleepNeed: TimeInterval? {

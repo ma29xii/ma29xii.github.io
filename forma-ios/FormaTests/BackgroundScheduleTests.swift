@@ -24,4 +24,15 @@ final class BackgroundScheduleTests: XCTestCase {
         let next = calendar.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 5, minute: 30))!
         XCTAssertEqual(BackgroundRefresh.earliestStart(after: date(23, 30), calendar: calendar), next)
     }
+
+    func testFailuresBackOffUpToSixHours() {
+        // Morgens 7:00: ohne Fehler 7:30, nach 2 Fehlern mindestens 30 Minuten, nach 3 mindestens 60.
+        XCTAssertEqual(BackgroundRefresh.earliestStart(after: date(7), calendar: calendar, failures: 2), date(7, 30))
+        XCTAssertEqual(BackgroundRefresh.earliestStart(after: date(7), calendar: calendar, failures: 3), date(8))
+        XCTAssertEqual(BackgroundRefresh.earliestStart(after: date(7), calendar: calendar, failures: 20), date(13))
+    }
+
+    func testLowPowerWaitsAtLeastFourHours() {
+        XCTAssertEqual(BackgroundRefresh.earliestStart(after: date(7), calendar: calendar, lowPower: true), date(11))
+    }
 }

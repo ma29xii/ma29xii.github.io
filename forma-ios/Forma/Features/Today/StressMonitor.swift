@@ -76,7 +76,7 @@ struct StressMonitorCard: View {
                                 .font(.formaCaptionStrong)
                                 .foregroundStyle(zone.tint)
                         }
-                        stressTimeline
+                        StressGaugeNeedle(stress: value).frame(height: 96)
                     } else {
                         Text("Keine Messung").font(.formaBody).foregroundStyle(Theme.textSecondary)
                     }
@@ -97,36 +97,6 @@ struct StressMonitorCard: View {
                   !DayModeLog(encoded: modeLog).mode(on: .now).pausesGoals else { return }
             await BreathNudge.check(slots: signals.stressSlots)
         }
-    }
-
-    private var stressTimeline: some View {
-        let hours = Dictionary(signals.stressSlots.compactMap { slot -> (Int, Double)? in
-            guard let value = slot.value, value.isFinite else { return nil }
-            return (Calendar.forma.component(.hour, from: slot.start), value)
-        }, uniquingKeysWith: { _, last in last })
-
-        return VStack(alignment: .leading, spacing: Space.s2) {
-            HStack(alignment: .bottom, spacing: 3) {
-                ForEach(0..<24, id: \.self) { hour in
-                    let value = hours[hour]
-                    Capsule()
-                        .fill(value.map { StressZone(value: $0).tint } ?? Theme.track)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: value.map { 5 + CGFloat(min(3, max(0, $0))) * 11 } ?? 3)
-                }
-            }
-            .frame(height: 39, alignment: .bottom)
-            HStack {
-                Text("00:00")
-                Spacer()
-                Text("12:00")
-                Spacer()
-                Text("24:00")
-            }
-            .font(.formaMicro.monospacedDigit())
-            .foregroundStyle(Theme.textSecondary)
-        }
-        .accessibilityHidden(true)
     }
 
     nonisolated static func spokenValue(_ value: Double?) -> String {
@@ -201,7 +171,7 @@ struct EnergyTile: View {
         NavigationLink {
             EnergyDetail(signals: signals)
         } label: {
-            EnergyMeter(energy: signals.energy, title: "Energie")
+            EnergyRingMeter(energy: signals.energy, changes: DaySignals.energyChanges(signals.estimates))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -367,6 +337,7 @@ private struct DaySignalChart: View {
 
     let signals: DaySignals
     let kind: Kind
+    @State private var scrub: Date?
 
     var body: some View {
         let points = segments
@@ -387,6 +358,9 @@ private struct DaySignalChart: View {
         let start = signals.day.date.startOfDay
         let end = start.adding(days: 1)
         let sleep = signals.sleepInterval.flatMap { clipped($0.start, $0.end, start: start, end: end) }
+        let picked = scrub.flatMap { target in
+            ChartScrubRules.nearest(to: target, in: points, maxDistance: 90 * 60) { $0.date }
+        }
         return Chart {
             if let sleep {
                 RectangleMark(xStart: .value("Schlafbeginn", sleep.start), xEnd: .value("Schlafende", sleep.end),
@@ -425,6 +399,11 @@ private struct DaySignalChart: View {
             }
         }
         .chartYAxis { insightScale(kind == .energy ? [0, 25, 50, 75, 100] : [0, 1, 2, 3]) }
+        .chartScrub(selection: $scrub, snapped: picked?.date,
+                    text: picked.map {
+                        ChartScrubRules.timeLabel($0.date, kind == .energy
+                            ? "\(Format.number($0.value)) %" : "\(Format.number($0.value, decimals: 1)) von 3")
+                    })
         .frame(height: 170)
     }
 
@@ -496,9 +475,9 @@ struct StressGauge: View {
 extension StressZone {
     var tint: Color {
         switch self {
-        case .low: Theme.younger
-        case .medium: Color(hex: 0xE7CD65)
-        case .high: Theme.older
+        case .low: Theme.recoveryHigh
+        case .medium: Theme.recoveryMid
+        case .high: Theme.recoveryLow
         }
     }
 }

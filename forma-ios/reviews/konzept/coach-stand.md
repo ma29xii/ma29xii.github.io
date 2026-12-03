@@ -46,3 +46,26 @@ Schnittstelle für forma-farben (TodayView, 5 Zeilen):
 - Coach-Schlüssel: CoachKeyView (Keychain, Test, Status) + CoachKeyTests. Offen: forma-schlaf verlinkt "Coach" auf der Einstellungsseite.
 - Wochenplan: WeekPlanTile(recovery:sleepDebtHours:historyDays:) fertig. Offen: forma-farben hängt sie in Today ein (dazu NextOnlyCard, BreathNudge.check).
 - Offen/ungeprüft: Orb-Absturz auf dem iPhone (Verdacht setVoiceProcessingEnabled vor engine.start); @Query in der Pille braucht Model-Environment im Tab-Accessory; CI-Lauf; Tagesrückblick (B3).
+
+## Nachtrag 6 (03.12.)
+- DayReview (Abendrückblick), MealEstimateCard (F26, Text -> Schätzung -> Speichern), Tests `MealEstimateTests`.
+- #7 Rückblick: `PeriodReview.swift` (Woche/Monat/Jahr "Wrapped", nur Gemessenes), Karte im Coach auf "Wochenrückblick", "Monatsrückblick", "Wrapped". Today-Einbau offen (forma-farben): `PeriodReviewCard(span:)`.
+- #12 Coach: `CoachAssist.swift` (Rückfrage bei "trag das ein", Löschen des letzten Eintrags von heute mit Bestätigungskarte, Stufe "Kommentare auf Today" unter Einstellungen -> Coach, `CoachQuiet.level()`). "Ab jetzt …" wird als Angabe gemerkt. Today muss `CoachQuiet.shows(priority:_)` abfragen (offen, forma-farben).
+- Nichts kompiliert, nichts committet. Tests: `PeriodReviewTests.swift`.
+
+## Nachtrag 7 (03.12.) Dock
+- Mockups: `C:\Users\maxi\Downloads\Forma\IPA\Dock\` (dock-a/b, hell/dunkel). Gewählt: B, ein Dock in einer Zeile (48 pt): Tab-Kapsel (3 Icons, 18 pt), Pille "Frag den Coach", rundes "+" rechts daneben. A (System-Leiste + Pille mit "+" innen) war ca. 130 pt hoch.
+- Umgesetzt: `App/FormaDock.swift` (FormaDock, DockPlusButton, DockMetrics), `FormaApp.swift` blendet die System-Leiste aus (`toolbarVisibility(.hidden, for: .tabBar)`) und setzt das Dock per `safeAreaInset`. `CoachAskPill` ist nur noch die Pille. Kennungen `tab.today/food/health`, `dock.coach`, `dock.plus` bleiben; `ScreenTour.tab()` nutzt sie.
+- Offen/ungeprüft: Kompilieren, Glas-Optik auf dem Gerät, ob `safeAreaInset` auf dem TabView den Inhalt der Tabs richtig anhebt, Food-Leiste (`FoodHomeView:221`) darüber. Das Minimieren beim Scrollen der System-Leiste entfällt; `coachPillVisible` blendet nur die Pille aus.
+- Rückblick-Einstieg: Menü-Chip "Rückblick" (Woche/Monat/Jahr) im Coach-Startbereich (CoachStartPanel). Aus dem Dock-"+" noch nicht: dafür fehlt ein AppState-Feld.
+- Rückblick auch aus dem Dock-"+" -> Mehr -> Rückblick: AppState.requestedReview (eine Zeile), CoachView.consumeReview() sendet die Frage lokal.
+
+## Nachtrag 8 (03.12.) Dock zurück auf Variante A
+- Maxi lehnt B ab. Zurückgenommen: `FormaDock.swift` gelöscht, System-Leiste + `tabBarMinimizeBehavior(.onScrollDown)` + `tabViewBottomAccessory` wieder da, Pille mit "+" innen (jetzt kompakter: 32 pt hoch, `.caption`), "Mehr" enthält auch "Rückblick". `ScreenTour` wieder auf `app.tabBars`.
+- Mockup A' (kleine Kapsel + kleine Pille): `IPA\Dock\dock-aprime-light/dark.png`.
+- Grenze: Breite/Icon-Größe der System-Leiste und die Kapsel der Pille sind per öffentlicher API nicht einstellbar. Entscheidung beim Hub.
+
+## Nachtrag 9 (03.12.) Mini-Leiste (Weg 2, Maxis Entscheidung)
+- `App/FormaDock.swift` neu: mittige Tab-Kapsel (3 Icons, 44 pt breit), "+" als runder Knopf direkt neben dem Heart-Tab (36 pt = Pillenhöhe), kleine Pille (180 x 36 pt) darüber. System-Leiste per `toolbarVisibility(.hidden, for: .tabBar)` aus, Dock per `safeAreaInset`. Pille blendet beim Scrollen aus (`coachPillVisible`), die Zeile bleibt. "+" -> Mehr -> Rückblick bleibt.
+- Kennungen `tab.today/food/health`, `dock.coach`, `dock.plus` bleiben; `ScreenTour.tab()` nutzt sie zuerst; `DockMetricsTests` prüft gleiche Höhe und Breite 180 pt. Mockup: `IPA\Dock\dock-final-hell/dunkel.png`.
+- Ungeprüft: Kompilieren, `safeAreaInset` auf TabView, Food-Eingabefeld (`FoodHomeView:221`) stapelt sich über dem Dock, Glas-Optik, System-Minimieren entfällt.

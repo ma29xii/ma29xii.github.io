@@ -94,12 +94,13 @@ final class F6SmartTilesTests: XCTestCase {
         XCTAssertFalse(result.todayReached)
     }
 
-    // Geändert mit dem Standard „sieben Kacheln“ (5B): „Bereit für“ und „Körpersignale“ starten jetzt ausgeblendet.
+    // „Bereit für“ ist seit der Kachelwahl sichtbar; Erholte Zeit und Serie starten ausgeblendet.
     func testNewTilesAreRegisteredAndStartHidden() {
         let standard = TileArrangement<TodayTile>.standard
-        for kind in [TodayTile.readiness, .calmTime, .streak] {
+        for kind in [TodayTile.calmTime, .streak] {
             XCTAssertTrue(standard.hidden.contains(kind))
         }
+        XCTAssertFalse(standard.hidden.contains(.readiness))
         // Körpersignale und Schlafschuld sind an und blenden sich ohne Daten selbst aus.
         XCTAssertFalse(standard.hidden.contains(.bodySignals))
         XCTAssertFalse(standard.hidden.contains(.sleepDebt))

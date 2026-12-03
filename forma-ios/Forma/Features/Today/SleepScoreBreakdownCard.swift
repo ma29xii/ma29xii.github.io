@@ -5,10 +5,11 @@ import SwiftUI
 struct SleepScoreBreakdownCard: View {
     let night: SleepNight
     let need: TimeInterval
+    var napCredit: TimeInterval = 0
     @State private var showsExplanation = false
 
     var body: some View {
-        if let breakdown = SleepScoreBreakdown.make(night, need: need) {
+        if let breakdown = SleepScoreBreakdown.make(night, need: need, napCredit: napCredit) {
             DashboardCard {
                 VStack(alignment: .leading, spacing: Space.s3) {
                     DashboardHeading(title: "So entsteht dein Schlafwert")

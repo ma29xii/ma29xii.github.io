@@ -5,16 +5,25 @@ on:
     branches: ['claude/awesome-hypatia-tnhuis']
     paths: ['forma-ios/**', '!forma-ios/reviews/**', '!forma-ios/**/*.md', '.github/workflows/forma-ios.yml']
   workflow_dispatch:
+    inputs:
+      nur_ipa:
+        description: 'Nur die IPA bauen, Tests und UI-Rundgang überspringen'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
   group: forma-ios-${{ github.ref }}
-  cancel-in-progress: false
+  # Alte Läufe desselben Branches bei neuem Push abbrechen.
+  cancel-in-progress: true
 
 env:
   # Xcode 26.6 stürzt bei der Codeerzeugung für die App ab.
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+  HOMEBREW_NO_INSTALL_CLEANUP: '1'
+  HOMEBREW_NO_ENV_HINTS: '1'
   FORMA_XCODE_PATH: /Applications/Xcode_26.4.1.app/Contents/Developer
 
 jobs:
@@ -33,7 +42,6 @@ jobs:
       - name: Xcode wählen
         run: |
           sudo xcode-select -s "$FORMA_XCODE_PATH"
-          xcodebuild -version
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
@@ -102,10 +110,8 @@ jobs:
 
   screens:
     # Unit-Tests (müssen grün sein) und Screenshots für die Design-Prüfung (dürfen scheitern).
-    # Läuft nach dem IPA-Build: Das Konto bekommt offenbar nicht zuverlässig zwei Mac-Runner gleichzeitig,
-    # und die IPA ist das Wichtigste.
-    needs: ipa
-    if: always() && needs.ipa.result != 'cancelled'
+    # Läuft unabhängig vom Job ipa: ein roter Test blockiert die IPA nicht (und umgekehrt).
+    if: ${{ !inputs.nur_ipa }}
     runs-on: macos-26
     timeout-minutes: 45
     defaults:
@@ -121,6 +127,15 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
+      - name: DerivedData-Cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/dd
+          key: dd-screens-${{ hashFiles('forma-ios/project.yml') }}-${{ github.sha }}
+          restore-keys: |
+            dd-screens-${{ hashFiles('forma-ios/project.yml') }}-
+            dd-screens-
+
       - name: Simulator starten
         run: |
           RT=$(xcrun --sdk iphonesimulator --show-sdk-version)
@@ -133,6 +148,8 @@ jobs:
           xcrun simctl ui "$UDID" appearance dark || true
 
       - name: Unit-Tests
+        continue-on-error: true
+        id: unit
         run: |
           set +e
           # Die Widget-Schnappschüsse (WidgetVariantSnapshotTests) schreiben hierher.
@@ -240,4 +257,6 @@ jobs:
       - name: UI-Rundgang-Ergebnis
         if: always()
         run: |
-          if [ "${UI_STATUS:-1}" != "0" ]; then echo "UI-Rundgang fehlgeschlagen (Status ${UI_STATUS:-unbekannt})"; exit 1; fi
+          if [ "${{ steps.unit.outcome }}" = "failure" ]; then echo "::error::Unit-Tests rot"; FAIL=1; fi
+          if [ "${UI_STATUS:-1}" != "0" ]; then echo "UI-Rundgang fehlgeschlagen (Status ${UI_STATUS:-unbekannt})"; FAIL=1; fi
+          exit ${FAIL:-0}

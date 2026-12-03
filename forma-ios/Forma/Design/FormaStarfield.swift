@@ -92,14 +92,21 @@ struct FormaStarfieldLayer: View {
     @AppStorage(FormaStarfield.enabledKey) private var enabled = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(AppState.self) private var app: AppState?
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @State private var visible = false
     @State private var holdsTilt = false
 
+    /// Coach, Profil oder ein laufendes Training liegen über dem Bildschirm: der Himmel darunter ruht.
+    private var isCovered: Bool {
+        guard let app else { return false }
+        return app.showCoach || app.showProfile || app.liveWorkout != nil
+    }
+
     private var isMoving: Bool {
         // UI-Tests und Bildschirmfotos zeigen einen ruhigen, festen Himmel.
         FormaStarfield.isAnimating(enabled: enabled && !FormaApp.isUITest, reduceMotion: reduceMotion,
-                                   lowPower: lowPower, sceneActive: scenePhase == .active, visible: visible)
+                                   lowPower: lowPower, sceneActive: scenePhase == .active && !isCovered, visible: visible)
     }
 
     var body: some View {
@@ -136,16 +143,5 @@ struct FormaStarfieldLayer: View {
         guard on != holdsTilt else { return }
         holdsTilt = on
         if on { FormaTiltHub.shared.acquire() } else { FormaTiltHub.shared.release() }
-    }
-}
-
-/// Zeile „Sterne“ für Profil → Darstellung (Schalter, Standard an).
-struct FormaStarfieldSetting: View {
-    @AppStorage(FormaStarfield.enabledKey) private var enabled = true
-
-    var body: some View {
-        Toggle("Sterne", isOn: $enabled)
-            .frame(minHeight: 44)
-            .accessibilityIdentifier("settings.starfield")
     }
 }

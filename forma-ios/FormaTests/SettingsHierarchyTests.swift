@@ -12,7 +12,9 @@ final class SettingsHierarchyTests: XCTestCase {
             SettingsID.design, SettingsID.colors, SettingsID.reset, SettingsID.google, SettingsID.refresh,
             SettingsID.backgroundRefresh, SettingsID.permission, SettingsID.morning, SettingsID.bedtime,
             SettingsID.values, SettingsID.weekStart, SettingsID.consentChat, SettingsID.consentChatPhotos,
-            SettingsID.consentFoodPhotos, SettingsID.background, SettingsID.foodGoals, SettingsID.sleepPlan
+            SettingsID.consentFoodPhotos, SettingsID.background, SettingsID.foodGoals, SettingsID.sleepPlan,
+            SettingsID.captions, SettingsID.meals, SettingsID.fasting, SettingsID.todayFocus, SettingsID.vitalsLayout,
+            SettingsID.ringLayout, SettingsID.dayMode, SettingsID.lastUpdate, SettingsID.hevy
         ]
         XCTAssertEqual(SettingsSection.allCases.count, 8)
         XCTAssertEqual(Set(ids), Set(expected))
