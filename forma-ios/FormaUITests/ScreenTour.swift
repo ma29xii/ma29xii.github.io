@@ -134,14 +134,17 @@ final class ScreenTour: XCTestCase {
 
     /// F8: der neue Food-Tab. Ein Knopf „Essen hinzufügen“, Wasser tippen, Fasten, Fußzeile (Gewicht, Plan, Einkauf).
     private func tourFoodTab() {
+        XCTAssertTrue(el("food.hero").waitForExistence(timeout: 4), "Die Zahl „kcal übrig“ fehlt im Food-Tab.")
+        // Das Erfassen-Feld erscheint erst beim Hochscrollen (FoodScrollState), oben ist es versteckt.
+        app.swipeUp()
         let capture = el("food.capture")
         XCTAssertTrue(capture.waitForExistence(timeout: 4), "Der Knopf „Essen hinzufügen“ fehlt im Food-Tab.")
-        XCTAssertTrue(el("food.hero").exists, "Die Zahl „kcal übrig“ fehlt im Food-Tab.")
         shot("31c Food Essen hinzufügen")
         capture.tap()
         sleep(1)
         shot("33b Food Suchen")
         dismissSheet()
+        app.swipeDown(); app.swipeDown()
         let addToMeal = el("food.add.dinner")
         if addToMeal.waitForExistence(timeout: 3) {
             addToMeal.tap()
