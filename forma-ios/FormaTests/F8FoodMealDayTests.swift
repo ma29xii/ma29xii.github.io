@@ -271,3 +271,31 @@ final class F8FoodWeightMergeTests: XCTestCase {
         XCTAssertEqual(merged.map(\.kg), [80, 82])
     }
 }
+
+/// F8: Vitamine und Mineralstoffe.
+final class F8FoodMicroTests: XCTestCase {
+    func testOpenFoodFactsGramsBecomeDisplayUnits() throws {
+        let fields: [String: Any] = ["vitamin-c_100g": 0.05, "vitamin-d_100g": "0.000005", "iron_100g": 0.0021,
+                                     "calcium_100g": 5.0, "zinc_100g": true]
+        let micros = try XCTUnwrap(FoodMicro.values(fromNutriments: fields, suffix: "_100g"))
+        XCTAssertEqual(try XCTUnwrap(micros["vitaminC"]), 50, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(micros["vitaminD"]), 5, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(micros["iron"]), 2.1, accuracy: 1e-9)
+        XCTAssertNil(micros["calcium"], "mehr als 100 g je 100 g ist ein Datenfehler")
+        XCTAssertNil(micros["zinc"])
+        XCTAssertNil(FoodMicro.values(fromNutriments: [:], suffix: "_100g"))
+    }
+
+    func testEntryScalesMicrosWithAmountAndRescale() throws {
+        var product = FoodProduct(code: "1", name: "Orange", brand: nil, base: .grams, servingSize: nil,
+                                  per100: FoodNutrients(values: [.energy: 47]), perServing: FoodNutrients())
+        product.micros100 = ["vitaminC": 50]
+        let entry = FoodEntry(date: .now, meal: .snack, product: product, amount: 200, in: .base,
+                              nutrients: FoodNutrients(values: [.energy: 94]))
+        XCTAssertEqual(try XCTUnwrap(entry.micros["vitaminC"]), 100, accuracy: 1e-9)
+        entry.rescale(to: 100)
+        XCTAssertEqual(try XCTUnwrap(entry.micros["vitaminC"]), 50, accuracy: 1e-9)
+        let copy = FoodEntry(repeating: entry, at: .now)
+        XCTAssertEqual(try XCTUnwrap(FoodMicro.total(of: [entry, copy])[.vitaminC]), 100, accuracy: 1e-9)
+    }
+}

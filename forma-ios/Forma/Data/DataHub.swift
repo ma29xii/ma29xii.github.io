@@ -143,6 +143,15 @@ final class DataHub {
     private var attemptID: UUID?
     private var waiters: Set<UUID> = []
     private var historyTask: Task<Void, Never>?
+    /// Wie weit der Verlauf in dieser Sitzung zurück geladen ist, und ob die Rückwärtssuche bis 2007 fertig ist.
+    private(set) var historyReach: Date?
+    private(set) var historyDone = false
+    /// „Verlauf bis März 2019 geladen“ bzw. „… wird geladen“; `nil`, solange nichts lief.
+    var historyProgress: String? {
+        guard let historyReach else { return nil }
+        let month = historyReach.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "de_DE")))
+        return historyDone ? "Verlauf komplett bis \(month)." : "Verlauf bis \(month) geladen, lädt weiter …"
+    }
     @ObservationIgnored private var sampleRollover: Task<Void, Never>?
 
     var preferredSource: DataSourceKind {
@@ -385,6 +394,8 @@ final class DataHub {
         recentPulseFailed = false
         historyThrough = nil
         historyGaps = []
+        historyReach = nil
+        historyDone = false
         storedHours = [:]
         archivedDays = [:]
         if !isSample { storedDays = [] }
@@ -924,7 +935,9 @@ final class DataHub {
             let result = merge(imported, account: account, today: today, calendar: calendar, from: lower, until: upper,
                                through: CivilDay(lower, in: calendar), gaps: gaps, updatesCurrent: false)
             guard result.isFresh else { return }
+            historyReach = lower
         }
+        historyDone = true
         guard let gap = historyGaps.max(), let upper = gap.start(in: calendar), upper > oldest,
               let start = calendar.startOfDay(offsetBy: -90, from: upper) else { return }
         let lower = max(oldest, start)

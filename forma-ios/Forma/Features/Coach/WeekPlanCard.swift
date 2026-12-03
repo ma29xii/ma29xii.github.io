@@ -38,14 +38,14 @@ struct WeekPlanCard: View {
         .accessibilityIdentifier("weekplan.card")
     }
 
-    static func title(_ kind: WeekPlan.Kind) -> String {
+    nonisolated static func title(_ kind: WeekPlan.Kind) -> String {
         switch kind {
         case .train(let hard): hard ? "Training, fordernd" : "Training, locker"
         case .rest: "Frei"
         }
     }
 
-    static func icon(_ kind: WeekPlan.Kind) -> String {
+    nonisolated static func icon(_ kind: WeekPlan.Kind) -> String {
         switch kind {
         case .train(let hard): hard ? "figure.strengthtraining.traditional" : "figure.walk"
         case .rest: "bed.double"

@@ -188,6 +188,9 @@ private struct FoodHomeContent: View {
             FoodDayNutrients(entries: entries)
                 .foodRow(top: Space.s5, bottom: 0)
 
+            FoodMicroLink(entries: entries)
+                .foodRow(top: Space.s2, bottom: 0)
+
             FoodWeekStrip(day: day, target: target, pick: pickDay)
                 .foodRow(top: Space.s5, bottom: 0)
 

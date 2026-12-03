@@ -161,7 +161,8 @@ actor FoodCatalog {
         let inferredServing = size.map { declared100.scaled(by: $0 / 100) } ?? FoodNutrients()
         return FoodProduct(code: hit.id, name: hit.name, brand: hit.brand, base: base, servingSize: size,
                            per100: declared100.fillingMissing(from: inferred100),
-                           perServing: declaredServing.fillingMissing(from: inferredServing))
+                           perServing: declaredServing.fillingMissing(from: inferredServing),
+                           micros100: FoodMicro.values(fromNutriments: nutriments, suffix: "_100g"))
     }
 
     static func decodeSearch(_ data: Data) throws -> [FoodSearchHit] {

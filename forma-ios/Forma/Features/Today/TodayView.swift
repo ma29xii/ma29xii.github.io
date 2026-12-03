@@ -457,17 +457,18 @@ private struct TodayRiverPage: View {
         let recent = hub.days
         let shown = DayPickerRules.shown(selectedDay, today: today, oldest: SnapshotDayImages(hub: hub).oldest ?? today)
         let snapshot = hub.dashboardDay(on: shown, today: today)
+        let history = hub.dashboardHistory(recent: recent).filter { $0.date <= shown }
         let day = snapshot.day
         let hours = shown == today ? hub.hours : []
         switch kind {
         case .sleep:
-            RingDetailView(kind: .sleep, snapshot: snapshot, history: hub.dashboardHistory(recent: recent))
+            RingDetailView(kind: .sleep, snapshot: snapshot, history: history)
         case .workout:
-            RingDetailView(kind: .strain, snapshot: snapshot, history: hub.dashboardHistory(recent: recent))
+            RingDetailView(kind: .strain, snapshot: snapshot, history: history)
         case .stress, .meal:
             StressDetail(signals: DaySignals(day: day, hours: hub.isSample ? HourlyMetrics.samples(for: day) : hours,
                                              history: snapshot.history),
-                         history: hub.dashboardHistory(recent: recent))
+                         history: history)
         }
     }
 }
@@ -482,6 +483,7 @@ private struct TodayRingPage: View {
         let recent = hub.days
         let shown = DayPickerRules.shown(selectedDay, today: today, oldest: SnapshotDayImages(hub: hub).oldest ?? today)
         let snapshot = hub.dashboardDay(on: shown, today: today)
-        RingDetailView(kind: kind, snapshot: snapshot, history: hub.dashboardHistory(recent: recent))
+        let history = hub.dashboardHistory(recent: recent).filter { $0.date <= shown }
+        RingDetailView(kind: kind, snapshot: snapshot, history: history)
     }
 }

@@ -94,9 +94,10 @@ struct SettingsSourcesPage: View {
                         .id(SettingsID.lastUpdate)
                     }
                     connectionRows
-                    if case .connected = hub.google, let counts = hub.importCounts {
+                    if case .connected = hub.google, hub.importCounts != nil || hub.historyProgress != nil {
                         DisclosureGroup("Diagnose") {
-                            Text(counts).font(.formaCaption).foregroundStyle(Theme.textSecondary)
+                            Text([hub.importCounts, hub.historyProgress].compactMap { $0 }.joined(separator: "\n"))
+                                .font(.formaCaption).foregroundStyle(Theme.textSecondary)
                                 .accessibilityIdentifier("profile.google.counts")
                         }
                     }

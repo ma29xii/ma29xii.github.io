@@ -76,6 +76,8 @@ struct FoodProduct: Identifiable, Hashable, Codable, Sendable {
     let servingSize: Double?
     let per100: FoodNutrients
     let perServing: FoodNutrients
+    /// Vitamine und Mineralstoffe je 100 g/ml (Schlüssel `FoodMicro.rawValue`); `nil`, wenn die Quelle keine kennt.
+    var micros100: [String: Double]? = nil
 
     var id: String { code }
     var canUseServings: Bool { servingSize != nil || !perServing.values.isEmpty }
@@ -120,6 +122,13 @@ final class FoodEntry {
     var photoFile: String?
     /// Reiner Alkohol in Gramm bei Getränken; `nil` sonst (auch bei älteren Einträgen).
     var alcoholGrams: Double?
+    /// Vitamine und Mineralstoffe der gegessenen Menge als JSON (`FoodMicro.rawValue` → Wert in `FoodMicro.unit`).
+    var microsData: Data?
+
+    /// Bekannte Mikronährstoffe dieses Eintrags; leer, wenn die Quelle keine nennt.
+    var micros: [String: Double] {
+        microsData.flatMap { try? JSONDecoder().decode([String: Double].self, from: $0) } ?? [:]
+    }
 
     init(date: Date = .now, meal: FoodMeal, product: FoodProduct, amount: Double,
          in unit: FoodAmountUnit, nutrients: FoodNutrients) {
@@ -138,6 +147,10 @@ final class FoodEntry {
         self.fiber = nutrients.values[.fiber]
         self.salt = nutrients.values[.salt]
         self.productSnapshot = try? JSONEncoder().encode(product)
+        let portion = unit == .base ? amount : amount * (product.servingSize ?? 0)
+        if let micros = product.micros100, !micros.isEmpty, portion > 0 {
+            self.microsData = try? JSONEncoder().encode(micros.mapValues { $0 * portion / 100 })
+        }
     }
 
     /// Menge, Einheit, Mahlzeit und bereits erfasste Nährwerte unverändert übernehmen.
@@ -158,6 +171,7 @@ final class FoodEntry {
         self.salt = entry.salt
         self.productSnapshot = entry.productSnapshot
         self.alcoholGrams = entry.alcoholGrams
+        self.microsData = entry.microsData
     }
 
     /// Gleiche Lebensmittel erkennen, auch bei Einträgen ohne Produkt-Snapshot.
@@ -204,6 +218,9 @@ final class FoodEntry {
         fiber = fiber.map { $0 * factor }
         salt = salt.map { $0 * factor }
         alcoholGrams = alcoholGrams.map { $0 * factor }
+        if let micros = microsData.flatMap({ try? JSONDecoder().decode([String: Double].self, from: $0) }) {
+            microsData = try? JSONEncoder().encode(micros.mapValues { $0 * factor })
+        }
     }
 
     @MainActor
