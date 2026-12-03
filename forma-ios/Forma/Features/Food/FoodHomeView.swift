@@ -70,6 +70,7 @@ private struct FoodHomeContent: View {
     @AppStorage(FoodSettings.carbsGoalKey) private var carbsGoal = 0.0
     @AppStorage(FoodSettings.fatGoalKey) private var fatGoal = 0.0
     @AppStorage(FoodSettings.adaptiveTargetKey) private var adaptiveTarget = 0.0
+    @AppStorage(FoodWeekdayGoal.key) private var weekdayOffsets = ""
     @AppStorage(FoodSettings.waterGoalKey) private var waterGoal = FoodSettings.defaultWaterMl
     @AppStorage(MealPlanSettings.mealsKey) private var mealsPerDay = MealPlanSettings.defaultMeals
     @AppStorage(FoodMealReminder.enabledKey) private var mealReminders = false
@@ -118,7 +119,8 @@ private struct FoodHomeContent: View {
     var body: some View {
         let current = goal
         // Ein übernommenes, angepasstes Ziel geht vor der Rechnung aus Profil und Aktivität.
-        let target = adaptiveTarget > 0 ? adaptiveTarget : current.target
+        let baseTarget = adaptiveTarget > 0 ? adaptiveTarget : current.target
+        let target = FoodWeekdayGoal.adjusted(baseTarget, on: day, raw: weekdayOffsets, calendar: .forma)
         let macroGoals = FoodMacroGoals.resolve(kcal: target, protein: proteinGoal, carbs: carbsGoal, fat: fatGoal)
         // Eigene Ziele aus „Ziele“ gehen vor; sonst die berechneten aus Gewicht und Kalorienziel.
         let goals = FoodMacroGoals(protein: proteinGoal > 0 ? proteinGoal : current.proteinGrams,

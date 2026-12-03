@@ -18,7 +18,49 @@ struct FoodGoalsView: View {
     @AppStorage(FoodSettings.carbsGoalKey) private var carbs = 0.0
     @AppStorage(FoodSettings.fatGoalKey) private var fat = 0.0
     @AppStorage(FoodMealReminder.enabledKey) private var mealReminders = false
+    @AppStorage(FoodWeekdayGoal.key) private var weekdayRaw = ""
     @Environment(AppState.self) private var app
+    @Environment(\.modelContext) private var context
+    @State private var exportURL: URL?
+    @State private var exportFailed = false
+    @State private var showShare = false
+
+    private static let weekdayNames = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"]
+
+    private func weekdayRow(_ index: Int) -> some View {
+        let value = FoodWeekdayGoal.offsets(weekdayRaw)[index]
+        let binding = Binding<Double>(
+            get: { value },
+            set: {
+                var all = FoodWeekdayGoal.offsets(weekdayRaw)
+                all[index] = min(FoodWeekdayGoal.range.upperBound, max(FoodWeekdayGoal.range.lowerBound, $0))
+                weekdayRaw = FoodWeekdayGoal.encode(all)
+            })
+        return Stepper(value: binding, in: FoodWeekdayGoal.range, step: FoodWeekdayGoal.step) {
+            HStack {
+                Text(Self.weekdayNames[index])
+                Spacer()
+                Text(value == 0 ? "±0" : (value > 0 ? "+" : "−") + FoodText.number(abs(value)))
+                    .font(.formaValue).monospacedDigit()
+                    .foregroundStyle(value == 0 ? Theme.textTertiary : Theme.textPrimary)
+            }
+        }
+        .frame(minHeight: 44)
+    }
+
+    private func exportCSV() {
+        exportFailed = false
+        let entries = (try? context.fetch(FetchDescriptor<FoodEntry>(sortBy: [SortDescriptor(\.date)]))) ?? []
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Forma-Tagebuch.csv")
+        do {
+            // Mit BOM, damit Excel die Umlaute als UTF-8 liest.
+            try ("\u{FEFF}" + FoodCSV.export(entries, calendar: .forma)).write(to: url, atomically: true, encoding: .utf8)
+            exportURL = url
+            showShare = true
+        } catch {
+            exportFailed = true
+        }
+    }
 
     var body: some View {
         let split = FoodMacroGoals.automatic(kcal: target)
@@ -53,6 +95,24 @@ struct FoodGoalsView: View {
             .listRowBackground(Theme.card)
 
             Section {
+                ForEach([1, 2, 3, 4, 5, 6, 0], id: \.self) { index in weekdayRow(index) }
+            } header: {
+                Text("kcal je Wochentag").formaLabelStyle()
+            }
+            .listRowBackground(Theme.card)
+
+            Section {
+                Button("Tagebuch als CSV exportieren", action: exportCSV)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("food.export")
+            } header: {
+                Text("Daten").formaLabelStyle()
+            } footer: {
+                if exportFailed { Text("Der Export hat nicht geklappt.") }
+            }
+            .listRowBackground(Theme.card)
+
+            Section {
                 Toggle("Ans Eintragen erinnern", isOn: $mealReminders)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("food.reminders")
@@ -64,6 +124,9 @@ struct FoodGoalsView: View {
         .formaScreen()
         .navigationTitle("Ziele")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showShare) {
+            if let exportURL { FoodShareSheet(url: exportURL) }
+        }
         .onChange(of: mealReminders) { _, enabled in
             guard !app.isDemo, !FormaApp.isUITest else { return }
             Task { @MainActor in
@@ -89,6 +152,17 @@ struct FoodGoalsView: View {
         }
         .frame(minHeight: 44)
     }
+}
+
+/// Systemblatt zum Teilen einer Datei.
+private struct FoodShareSheet: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 private struct FoodHeightView: View {
