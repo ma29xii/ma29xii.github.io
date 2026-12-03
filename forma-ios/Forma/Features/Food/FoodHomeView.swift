@@ -82,6 +82,7 @@ private struct FoodHomeContent: View {
     @State private var savingTemplate: FoodMeal?
     @State private var templateName = ""
     @State private var barsVisible = false
+    @State private var shortContent = false
     @State private var scroll = FoodScrollState()
     @State private var waterTaps = 0
     @State private var deleteError = false
@@ -228,7 +229,15 @@ private struct FoodHomeContent: View {
         .sensoryFeedback(trigger: entries.count) { old, new in new > old ? .success : nil }
         .sensoryFeedback(.increase, trigger: waterTaps)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, new in
-            if scroll.update(offset: new) { setBars(scroll.visible) }
+            if scroll.update(offset: new) { setBars(scroll.visible || shortContent) }
+        }
+        // Passt der Tag fast auf den Bildschirm, gibt es kaum etwas zu scrollen: das Erfassen-Feld bleibt dann
+        // immer stehen. Mit Spielraum, weil das Feld selbst den scrollbaren Bereich vergrößert.
+        .onScrollGeometryChange(for: CGFloat.self) {
+            $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom - $0.containerSize.height
+        } action: { _, range in
+            if range < 240, !shortContent { shortContent = true; setBars(true) }
+            else if range > 320, shortContent { shortContent = false; setBars(scroll.visible) }
         }
         .safeAreaInset(edge: .bottom) {
             if barsVisible {
