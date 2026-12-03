@@ -31,26 +31,26 @@ struct CoreWidgets: WidgetBundle {
 
 struct HomeVariantWidgets: WidgetBundle {
     var body: some Widget {
-        VariantWidget(variant: .smallRing)
-        VariantWidget(variant: .smallTriple)
-        VariantWidget(variant: .smallBed)
-        VariantWidget(variant: .mediumStatus)
-        VariantWidget(variant: .mediumFood)
-        VariantWidget(variant: .mediumMood)
-        VariantWidget(variant: .largeOverview)
-        VariantWidget(variant: .largeMuscles)
-        VariantWidget(variant: .largeFlow)
+        VariantWidget<V_smallRing>()
+        VariantWidget<V_smallTriple>()
+        VariantWidget<V_smallBed>()
+        VariantWidget<V_mediumStatus>()
+        VariantWidget<V_mediumFood>()
+        VariantWidget<V_mediumMood>()
+        VariantWidget<V_largeOverview>()
+        VariantWidget<V_largeMuscles>()
+        VariantWidget<V_largeFlow>()
     }
 }
 
 struct LockVariantWidgets: WidgetBundle {
     var body: some Widget {
-        VariantWidget(variant: .lockRing)
-        VariantWidget(variant: .lockTriple)
-        VariantWidget(variant: .lockFood)
-        VariantWidget(variant: .lockBars)
-        VariantWidget(variant: .lockCoach)
-        VariantWidget(variant: .lockEvening)
+        VariantWidget<V_lockRing>()
+        VariantWidget<V_lockTriple>()
+        VariantWidget<V_lockFood>()
+        VariantWidget<V_lockBars>()
+        VariantWidget<V_lockCoach>()
+        VariantWidget<V_lockEvening>()
     }
 }
 

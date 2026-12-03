@@ -3,8 +3,9 @@ import WidgetKit
 
 /// Die 15 neuen Widget-Entwürfe, jeder als eigenes Widget in der Galerie (Home- und Sperrbildschirm).
 /// Alle lesen dasselbe Tagesbild (`WidgetDay`) aus den Dateien der App Group.
-struct VariantWidget: Widget {
-    let variant: WidgetVariant
+struct VariantWidget<Marker: VariantMarker>: Widget {
+    // Widget verlangt `init()` ohne Parameter: die Variante steckt deshalb im Typ.
+    private var variant: WidgetVariant { Marker.variant }
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: variant.widgetKind, provider: VariantWidgetProvider()) { entry in
@@ -15,6 +16,23 @@ struct VariantWidget: Widget {
         .supportedFamilies([variant.slot.family])
     }
 }
+
+protocol VariantMarker { static var variant: WidgetVariant { get } }
+enum V_smallRing: VariantMarker { static let variant = WidgetVariant.smallRing }
+enum V_smallTriple: VariantMarker { static let variant = WidgetVariant.smallTriple }
+enum V_smallBed: VariantMarker { static let variant = WidgetVariant.smallBed }
+enum V_mediumStatus: VariantMarker { static let variant = WidgetVariant.mediumStatus }
+enum V_mediumFood: VariantMarker { static let variant = WidgetVariant.mediumFood }
+enum V_mediumMood: VariantMarker { static let variant = WidgetVariant.mediumMood }
+enum V_largeOverview: VariantMarker { static let variant = WidgetVariant.largeOverview }
+enum V_largeMuscles: VariantMarker { static let variant = WidgetVariant.largeMuscles }
+enum V_largeFlow: VariantMarker { static let variant = WidgetVariant.largeFlow }
+enum V_lockRing: VariantMarker { static let variant = WidgetVariant.lockRing }
+enum V_lockTriple: VariantMarker { static let variant = WidgetVariant.lockTriple }
+enum V_lockFood: VariantMarker { static let variant = WidgetVariant.lockFood }
+enum V_lockBars: VariantMarker { static let variant = WidgetVariant.lockBars }
+enum V_lockCoach: VariantMarker { static let variant = WidgetVariant.lockCoach }
+enum V_lockEvening: VariantMarker { static let variant = WidgetVariant.lockEvening }
 
 struct VariantWidgetEntry: TimelineEntry {
     let date: Date
