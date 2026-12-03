@@ -20,13 +20,14 @@ struct FormaApp: App {
             // Siri-Kurzbefehle mit den aktuellen Parametern bei iOS anmelden.
             HealthShortcuts.updateAppShortcutParameters()
             BreathNudge.register()
+            let backgroundHub = hub
+            BackgroundRefresh.processingWork = { await backgroundHub.backgroundProcessing() }
             BackgroundRefresh.registerProcessing()
         }
     }
 
     var body: some Scene {
         let backgroundHub = hub
-        BackgroundRefresh.processingWork = { await backgroundHub.backgroundProcessing() }
         WindowGroup {
             Group {
                 if hub.isSample {
