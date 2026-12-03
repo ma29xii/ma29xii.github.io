@@ -58,8 +58,8 @@ final class WidgetVariantSnapshotTests: XCTestCase {
         XCTAssertEqual(Set(WidgetVariant.allCases.map(\.widgetKind)).count, WidgetVariant.allCases.count)
         XCTAssertEqual(Set(WidgetVariant.allCases.map(\.galleryName)).count, WidgetVariant.allCases.count)
         XCTAssertEqual(WidgetVariant.smallRing.galleryName, "Klein · Ring")
-        XCTAssertEqual(WidgetVariant.lockEvening.family, .accessoryRectangular)
-        XCTAssertEqual(WidgetVariant.largeFlow.family, .systemLarge)
+        XCTAssertEqual(WidgetVariant.lockEvening.slot.family, .accessoryRectangular)
+        XCTAssertEqual(WidgetVariant.largeFlow.slot.family, .systemLarge)
         XCTAssertTrue(WidgetVariant.allCases.allSatisfy { !$0.summary.isEmpty })
     }
 
