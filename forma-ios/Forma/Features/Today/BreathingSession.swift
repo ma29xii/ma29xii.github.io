@@ -20,7 +20,7 @@ struct BreathingLink: View {
                         .frame(width: 32, height: 32)
                         .background(Theme.plate, in: Circle())
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }

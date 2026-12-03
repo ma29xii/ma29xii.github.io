@@ -33,7 +33,7 @@ struct MorningBriefingTile: View {
                     RingChips(snapshot: snapshot)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(Space.card)
+                .cardPadding()
                 .contentShape(Rectangle())
             }
         }

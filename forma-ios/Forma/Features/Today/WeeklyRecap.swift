@@ -20,7 +20,8 @@ struct WeeklyRecapLink: View {
                     Label("Wochenrückblick", systemImage: "calendar")
                         .font(.formaCaptionStrong)
                         .foregroundStyle(Theme.textSecondary)
-                    HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
+                    // Zahl und Hinweis untereinander: je eine klare Zeile statt zwei Spalten, die sich um Platz streiten.
+                    VStack(alignment: .leading, spacing: Space.s1) {
                         Text(average.map { "Ø \($0)" } ?? "Deine Woche")
                             .font(.formaDisplay.monospacedDigit())
                             .foregroundStyle(Theme.textPrimary)
@@ -51,7 +52,7 @@ struct WeeklyRecapLink: View {
                     .frame(minHeight: 70, alignment: .bottom)
                     .accessibilityHidden(true)
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }

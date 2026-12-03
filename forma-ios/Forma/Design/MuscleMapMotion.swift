@@ -227,6 +227,16 @@ struct MotionScene: Sendable {
             MotionScene(start: Pose([(21, 62), (30, 66), (30, 79), (30, 91), (60, 72), (75, 79), (90, 86), (93, 91)]),
                         end: Pose([(21, 80), (30, 82), (40, 78), (30, 91), (60, 84), (75, 87), (90, 89), (93, 91)]),
                         fixtures: [.floor(91)])
+        case .plank:
+            // Von der hohen Hüfte in die gerade Linie; Unterarmstütz, Blick nach rechts.
+            MotionScene(start: Pose([(20, 69), (30, 71), (30, 87), (44, 88), (51, 64), (69, 77), (84, 88), (89, 91)]),
+                        end: Pose([(20, 72), (30, 74), (30, 87), (44, 88), (57, 80), (71, 84), (84, 88), (89, 91)]),
+                        fixtures: [.floor(91)])
+        case .legPress:
+            // Zurückgelehnt auf dem Sitz, Füße gegen die Platte; Beine beugen und strecken.
+            MotionScene(start: Pose([(8, 46), (14, 52), (20, 68), (28, 72), (30, 78), (44, 59), (60, 72), (66, 68)]),
+                        end: Pose([(8, 46), (14, 52), (20, 68), (28, 72), (30, 78), (50, 66), (71, 54), (76, 52)]),
+                        fixtures: [.bench(CGRect(x: 22, y: 80, width: 22, height: 5)), .floor(86)])
         }
     }
 }

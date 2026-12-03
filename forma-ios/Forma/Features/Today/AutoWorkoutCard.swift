@@ -42,7 +42,7 @@ struct AutoWorkoutCard: View {
                     .accessibilityLabel("Speichern")
                     .accessibilityIdentifier("today.autoworkout.confirm")
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityIdentifier("today.autoworkout")

@@ -21,7 +21,7 @@ struct StepsDetail: View {
                             .formaNumberTransition(snapshot.day.steps ?? 0)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Space.card)
+                    .cardPadding()
                 }
                 StepsDaytimeCard(hours: hours, now: .now)
                 HourlyValueChart(title: "Schritte pro Stunde", points: points, color: Theme.strain,
@@ -43,15 +43,17 @@ struct StepsDetail: View {
 
 /// Karten unter dem Today-Kopf. Kopf und Kennzahlen (mit Schritten) bleiben immer sichtbar.
 enum TodayTile: String, TileKind {
-    case coach, readiness, bodySignals, healthMonitor, stress, energy, weekly, metrics, sleepPlan, hydration
+    case bodyWeather, coach, readiness, bodySignals, healthMonitor, stress, energy, weekly, metrics, sleepPlan, hydration
     case sleepDebt, calmTime, streak
     case morningBriefing, mission, autoWorkout, experiment, weekPlan
-    case periodReview, recoveryTime
+    case periodReview, energyCurve
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .bodyWeather: "Körper-Wetter"
+        case .energyCurve: "Energie-Kurve"
         case .coach: "Coach"
         case .readiness: "Bereit für"
         case .bodySignals: "Körpersignale"
@@ -63,7 +65,6 @@ enum TodayTile: String, TileKind {
         case .energy: "Energie"
         case .weekly: "Wochenrückblick"
         case .periodReview: "Rückblick Woche und Monat"
-        case .recoveryTime: "Erholungszeit"
         case .morningBriefing: "Morgen-Briefing"
         case .mission: "Wochen-Mission"
         case .autoWorkout: "Training erkannt"
@@ -76,6 +77,8 @@ enum TodayTile: String, TileKind {
     }
     var systemImage: String {
         switch self {
+        case .bodyWeather: "cloud.sun"
+        case .energyCurve: "bolt.horizontal"
         case .coach: "sparkle"
         case .readiness: "figure.run"
         case .bodySignals: "thermometer.medium"
@@ -87,7 +90,6 @@ enum TodayTile: String, TileKind {
         case .energy: "bolt.fill"
         case .weekly: "calendar"
         case .periodReview: "chart.bar.doc.horizontal"
-        case .recoveryTime: "hourglass"
         case .morningBriefing: "sunrise.fill"
         case .mission: "target"
         case .autoWorkout: "figure.mixed.cardio"
@@ -188,7 +190,7 @@ struct TodayWaterCard: View {
                     }
                 }
             }
-            .padding(Space.card)
+            .cardPadding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .alert("Konnte nicht gespeichert werden", isPresented: $saveError) { Button("OK", role: .cancel) {} }

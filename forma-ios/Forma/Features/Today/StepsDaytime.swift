@@ -86,7 +86,7 @@ struct StepsDaytimeCard: View {
                             .foregroundStyle(model.hasLongStill ? Theme.textPrimary : Theme.textSecondary)
                     }
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityElement(children: .combine)

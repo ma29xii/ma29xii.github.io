@@ -75,7 +75,7 @@ struct BodySignalsTile: View {
                     }
                     IllnessAssessmentLine(assessment: IllnessAssessment.current(day: snapshot.day, history: snapshot.history))
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -136,12 +136,12 @@ struct BodySignalsDetail: View {
                         Text("Keine Messung").font(.formaBody).foregroundStyle(Theme.textSecondary)
                     }
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }
             IllnessAssessmentSection(assessment: IllnessAssessment.current(day: snapshot.day, history: snapshot.history))
-            RecoveryTimeCard()
+            RecoveryTimeLine(asCard: true)
             AlcoholEffectCard()
             RecoveryIndexCard()
             ForEach(IllnessSignal.Kind.allCases, id: \.self) { kind in
@@ -177,7 +177,7 @@ struct BodySignalsDetail: View {
                         .accessibilityHidden(true)
                 }
             }
-            .padding(Space.card)
+            .cardPadding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
@@ -210,7 +210,7 @@ struct BodySignalsDetail: View {
                 }
                 .frame(minHeight: 70, alignment: .bottom)
             }
-            .padding(Space.card)
+            .cardPadding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
@@ -248,15 +248,16 @@ struct ReadinessTile: View {
                     } else {
                         Text("Keine Messung").font(.formaBody).foregroundStyle(Theme.textSecondary)
                     }
+                    RecoveryTimeLine()
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
         }
         .buttonStyle(.formaCard)
         .smartAppear()
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Bereit für")
         .accessibilityValue(advice.map { "\($0.kind.title), Strain \($0.rangeText)" } ?? "Keine Messung")
         .accessibilityIdentifier("today.readiness")
@@ -273,7 +274,8 @@ struct SleepDebtTile: View {
         let info = SleepDebtInfo.make(history: snapshot.history + [snapshot.day])
         let store = FoodSettings.store(isSample: hub.isSample)
         NavigationLink {
-            SleepDebtDetail(info: info, store: store)
+            // Antippen zeigt den Schlafplan, nicht eine Erklärseite.
+            SleepPlanView(store: store)
         } label: {
             DashboardCard {
                 VStack(alignment: .leading, spacing: Space.s3) {
@@ -297,7 +299,7 @@ struct SleepDebtTile: View {
                         Text("Keine Messung").font(.formaBody).foregroundStyle(Theme.textSecondary)
                     }
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -355,7 +357,7 @@ struct CalmTimeTile: View {
                         Text("Keine Messung").font(.formaBody).foregroundStyle(Theme.textSecondary)
                     }
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -404,7 +406,7 @@ struct StreakTile: View {
                         .foregroundStyle(streak.todayReached ? Theme.younger : Theme.textSecondary)
                 }
             }
-            .padding(Space.card)
+            .cardPadding()
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }
         .smartAppear()

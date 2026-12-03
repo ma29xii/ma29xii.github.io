@@ -29,7 +29,7 @@ struct InsightLink<Destination: View>: View {
                     }
                     Spacer(minLength: Space.s2)
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
@@ -114,7 +114,7 @@ private struct StrainPathDetail: View {
                         }
                     }
                 }
-                .padding(Space.card)
+                .cardPadding()
             }
         }
     }
@@ -227,7 +227,7 @@ private struct SleepConsistencyDetail: View {
                     }
                 }
                 .font(.formaCaption)
-                .padding(Space.card)
+                .cardPadding()
             }
         }
     }
@@ -311,7 +311,7 @@ struct StressTrendCard: View {
                             .formaNumberTransition(Double(value.count))
                     }
                 }
-                .padding(Space.card)
+                .cardPadding()
             }
         }
     }

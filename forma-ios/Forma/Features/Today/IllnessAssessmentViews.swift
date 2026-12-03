@@ -78,7 +78,6 @@ struct IllnessAssessmentLine: View {
 struct IllnessAssessmentSection: View {
     let assessment: IllnessAssessment?
     @AppStorage(DayModeStore.key) private var storedMode = ""
-    @State private var showsExplanation = false
 
     private var isSick: Bool { DayModeLog(encoded: storedMode).mode(on: .now) == .sick }
 
@@ -117,15 +116,9 @@ struct IllnessAssessmentSection: View {
                 } else {
                     Text("Noch zu wenig Daten").font(.formaBody).foregroundStyle(Theme.textSecondary)
                 }
-                DisclosureGroup("Wie wird das berechnet?", isExpanded: $showsExplanation) {
-                    Text(IllnessAssessment.explanation + " " + HRVMetric.note)
-                        .font(.formaCaption).foregroundStyle(Theme.textSecondary)
-                        .padding(.top, Space.s1)
-                }
-                .font(.formaCaptionStrong)
-                .frame(minHeight: 44)
+                Text("Schätzung, keine Diagnose").font(.formaCaption).foregroundStyle(Theme.textSecondary)
             }
-            .padding(Space.card)
+            .cardPadding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

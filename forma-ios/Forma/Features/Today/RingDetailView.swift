@@ -53,10 +53,15 @@ struct RingDetailView: View {
         }
         if kind == .sleep, let night = day.sleep, night.asleep > 0,
            let need = ScoreEngine.measuredNeedForLastNight(on: day.date, history: snapshot.history) {
-            SleepScoreBreakdownCard(night: night, need: need, napCredit: ScoreEngine.napCredit(day.napSeconds ?? 0))
+            // Gespeicherte Tageswerte (Rückschau) können von der heutigen Rechnung abweichen: dann keine Aufschlüsselung,
+            // die zum großen Wert nicht passt.
+            let credit = ScoreEngine.napCredit(day.napSeconds ?? 0)
+            if snapshot.sleepScore == nil || SleepScoreBreakdown.make(night, need: need, napCredit: credit)?.total == snapshot.sleepScore {
+                SleepScoreBreakdownCard(night: night, need: need, napCredit: credit)
+            }
         }
         if kind == .sleep {
-            RecoveryTimeCard()
+            RecoveryTimeLine(asCard: true)
             SleepNapCard(day: day.date)
             AlcoholEffectCard()
             SleepPlanCard()
@@ -112,7 +117,7 @@ struct RingDetailView: View {
                     .font(.formaDisplay)
                     .foregroundStyle(value == nil ? Theme.textSecondary : Theme.textPrimary)
                     .formaNumberTransition(Double(value ?? 0))
-                MetricScale(value: value.map(Double.init), tint: Theme.strain, axis: .vertical,
+                MetricScale(value: value.map(Double.init), tint: kind == .sleep ? Theme.sleep : Theme.strain, axis: .vertical,
                             target: target.map { Double($0.lowerBound)...Double($0.upperBound) })
                     .padding(.horizontal, Space.s3)
                     .padding(.vertical, Space.s4)
@@ -411,7 +416,7 @@ private struct RingMetricCard: View {
         let parts = value.map(metric.capsule) ?? ("–", "")
         let absolute = metric.id == "recovery" || metric.id.hasPrefix("sleep.")
         return VitalCapsule(value: parts.0, unit: parts.1, icon: metric.icon, scale: scaleValue(value),
-                            tint: Theme.strain, fromBottom: absolute, order: order)
+                            tint: metric.id.hasPrefix("sleep.") ? Theme.sleep : Theme.strain, fromBottom: absolute, order: order)
     }
 
     private func scaleValue(_ value: Double?) -> Double? {
@@ -509,7 +514,7 @@ private struct SleepTimeline: View {
             HStack(spacing: Space.s2) {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(stages, id: \.self) { stage in
-                        Text(stage == .unspecified ? "Schlaf" : stage.title)
+                        Text(stage == .unspecified ? (night.hasStages ? "Ohne Phase" : "Schlaf") : stage.title)
                             .font(.formaCaption)
                             .foregroundStyle(Theme.textSecondary)
                             .frame(maxHeight: .infinity)

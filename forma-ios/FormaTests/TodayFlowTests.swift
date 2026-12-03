@@ -47,7 +47,7 @@ final class TodayFlowTests: XCTestCase {
         let visible = Set(TileArrangement<TodayTile>.standard.visible)
         let six: Set<TodayTile> = [.healthMonitor, .stress, .energy, .metrics, .sleepPlan, .hydration]
         XCTAssertTrue(six.isSubset(of: visible))
-        XCTAssertEqual(visible.subtracting(six), [.coach, .weekly, .mission, .autoWorkout, .experiment, .weekPlan, .bodySignals, .sleepDebt, .recoveryTime, .periodReview, .readiness])
+        XCTAssertEqual(visible.subtracting(six), [.bodyWeather, .energyCurve, .coach, .weekly, .mission, .autoWorkout, .experiment, .weekPlan, .bodySignals, .sleepDebt, .periodReview, .readiness])
     }
 
     func testMigrationCopiesCustomArrangementOnceAndLeavesDefaultsAlone() throws {

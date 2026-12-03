@@ -5,7 +5,6 @@ import SwiftUI
 struct AlcoholEffectCard: View {
     @Environment(DataHub.self) private var hub
     @Query private var entries: [FoodEntry]
-    @State private var showsExplanation = false
 
     /// Nur Einträge der letzten 180 Tage mit Alkohol; der Vergleich braucht nicht mehr.
     init(now: Date = .now) {
@@ -28,16 +27,10 @@ struct AlcoholEffectCard: View {
                     if let hrv = result.hrvChange {
                         row("HRV", (hrv >= 0 ? "+" : "") + Format.number(hrv * 100) + " %")
                     }
-                    Text("\(result.alcoholNights) Nächte nach Alkohol gegen \(result.otherNights) andere. Das ist eine Beobachtung, kein Beweis.")
+                    Text("\(result.alcoholNights) Nächte nach Alkohol gegen \(result.otherNights) andere. Schätzung, keine Diagnose.")
                         .font(.formaCaption).foregroundStyle(Theme.textSecondary)
-                    DisclosureGroup("Wie wird das berechnet?", isExpanded: $showsExplanation) {
-                        Text(AlcoholEffect.explanation).font(.formaCaption).foregroundStyle(Theme.textSecondary)
-                            .padding(.top, Space.s1)
-                    }
-                    .font(.formaCaptionStrong)
-                    .frame(minHeight: 44)
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityIdentifier("today.alcohol.effect")

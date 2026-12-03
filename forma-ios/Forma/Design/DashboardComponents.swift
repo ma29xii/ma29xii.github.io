@@ -15,21 +15,60 @@ extension EnvironmentValues {
     /// Einheitlicher Farbhauch für Karten (Maxi F5-06/F6): eine Farbe aus dem gewählten Design, überall gleich.
     /// `.clear` schaltet ihn für einzelne Karten ab.
     @Entry var cardTint: Color? = nil
+    /// Today zeigt Kacheln ohne Kasten und Kontur: der Inhalt steht direkt auf dem Hintergrund.
+    @Entry var flatCards = false
+    /// Innenabstand der Kachelinhalte. Standard 20 pt rundum; flache Kacheln haben seitlich 0 und oben/unten 12 pt.
+    @Entry var cardInset = EdgeInsets(top: Space.card, leading: Space.card, bottom: Space.card, trailing: Space.card)
+}
+
+extension EnvironmentValues {
+    /// Innenabstand für flache Kacheln: bündig mit dem Seitenrand der Seite.
+    static let flatCardInset = EdgeInsets(top: Space.s3, leading: 0, bottom: Space.s3, trailing: 0)
+}
+
+private struct CardPadding: ViewModifier {
+    @Environment(\.cardInset) private var inset
+    func body(content: Content) -> some View { content.padding(inset) }
+}
+
+extension View {
+    /// Innenabstand einer Kachel; folgt `\.cardInset`, statt fest 20 pt zu setzen.
+    func cardPadding() -> some View { modifier(CardPadding()) }
 }
 
 struct DashboardCard<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.cardTint) private var tint
+    @Environment(\.flatCards) private var flat
     @ViewBuilder var content: Content
 
     var body: some View {
         let calm = reduceMotion
         VStack(spacing: 0) { content }
-            .formaCard(padded: false, tint: tint ?? Theme.accent)
+            .modifier(CardSurface(flat: flat, tint: tint ?? Theme.accent))
             .scrollTransition(.interactive, axis: .vertical) { card, phase in
                 card.opacity(calm || phase != .bottomTrailing ? 1 : 0.90)
             }
             .formaAppear()
+    }
+}
+
+/// Karte mit Fläche oder, flach, nur der Inhalt mit einer feinen Trennlinie darunter. Den Innenabstand
+/// bestimmt `\.cardInset`; die Kacheln setzen ihn mit `cardPadding()`.
+private struct CardSurface: ViewModifier {
+    let flat: Bool
+    let tint: Color
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if flat {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Theme.hairline).frame(height: 0.5).allowsHitTesting(false)
+                }
+        } else {
+            content.formaCard(padded: false, tint: tint)
+        }
     }
 }
 

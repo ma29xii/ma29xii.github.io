@@ -4,7 +4,6 @@ import SwiftUI
 /// Der Schlafbedarf sinkt dadurch nicht (07-studien.md, K).
 struct SleepNapCard: View {
     @Environment(DataHub.self) private var hub
-    @State private var showsExplanation = false
     let day: Date
 
     var body: some View {
@@ -37,14 +36,8 @@ struct SleepNapCard: View {
                             }
                         }
                     }
-                    DisclosureGroup("Wie wird das berechnet?", isExpanded: $showsExplanation) {
-                        Text(NapStore.explanation)
-                            .font(.formaCaption).foregroundStyle(Theme.textSecondary).padding(.top, Space.s1)
-                    }
-                    .font(.formaCaptionStrong)
-                    .frame(minHeight: 44)
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityIdentifier("sleep.nap")

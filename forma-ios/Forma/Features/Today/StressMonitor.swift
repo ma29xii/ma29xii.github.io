@@ -81,7 +81,7 @@ struct StressMonitorCard: View {
                         Text("Keine Messung").font(.formaBody).foregroundStyle(Theme.textSecondary)
                     }
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -202,7 +202,7 @@ private struct EnergyMeter: View {
                     Text("Keine Messung").font(.formaBody).foregroundStyle(Theme.textSecondary)
                 }
             }
-            .padding(Space.card)
+            .cardPadding()
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
@@ -348,7 +348,7 @@ private struct DaySignalChart: View {
                     DashboardEmpty()
                 } else {
                     chart(points)
-                        .padding(Space.card)
+                        .cardPadding()
                 }
             }
         }

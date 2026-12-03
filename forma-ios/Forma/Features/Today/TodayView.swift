@@ -7,6 +7,8 @@ struct TodayView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var ringEntrance = 0
+    /// Kopf ist aus dem Bild gescrollt: die kleine Leiste mit den drei Werten erscheint.
+    @State private var showsCompact = false
     @State private var briefing: MorningBriefing?
     /// Gemessene Breite des Kopfs; der Recovery-Bogen richtet sich danach.
     @State private var headerWidth: CGFloat = 358
@@ -134,6 +136,9 @@ struct TodayView: View {
                 header(snapshot)
                     .id(ringEntrance)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { headerWidth = $0 }
+                    .onGeometryChange(for: Bool.self) { $0.frame(in: .named(Self.scrollSpace)).maxY < 8 } action: { gone in
+                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { showsCompact = gone }
+                    }
                     .contextMenu {
                         Button("Aktualisieren", systemImage: "arrow.clockwise") {
                             Task { await hub.refresh() }
@@ -162,6 +167,8 @@ struct TodayView: View {
                     InlineTileStack<TodayTile, AnyView>(storageKey: TodayTile.storageKey) { kind in
                         tile(kind, snapshot: snapshot, recent: recent, hours: hours, signals: signals, period: period)
                     }
+                    .environment(\.flatCards, true)
+                    .environment(\.cardInset, EnvironmentValues.flatCardInset)
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: period)
@@ -170,11 +177,15 @@ struct TodayView: View {
             .padding(.bottom, Space.s6)
         }
         .refreshable { await hub.refresh() }
+        .coordinateSpace(.named(Self.scrollSpace))
         .id(shown)
         .transition(reduceMotion ? .opacity : .push(from: slidesForward ? .trailing : .leading))
 
         return ZStack { scroll }
             .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { swipe($0.translation, today: today) })
+            .overlay(alignment: .topLeading) {
+                if showsCompact { compactBar(snapshot).padding(.leading, Space.page).padding(.top, Space.s2) }
+            }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if !isToday {
                     backToToday(shown: shown, today: today)
@@ -182,7 +193,43 @@ struct TodayView: View {
                         .padding(.vertical, Space.s1)
                 }
             }
+            .background {
+                // Läuft nur, solange Today vorn liegt; sonst kein Zeitgeber und kein Akkuverbrauch.
+                if isToday, app.selectedTab == .today, scenePhase == .active, !app.showCoach, !app.showProfile {
+                    BodyWeatherScreenBackground(wetter: TodayWeather.make(snapshot: snapshot, stress: signals.stress))
+                        .ignoresSafeArea()
+                }
+            }
             .formaScreen(tint: snapshot.recovery.map(Theme.recovery))
+    }
+
+    private static let scrollSpace = "todayScroll"
+
+    /// Beim Runterscrollen bleiben Recovery, Strain und Sleep klein und linksbündig oben stehen, auf echtem Glas.
+    private func compactBar(_ snapshot: DashboardDay) -> some View {
+        let kinds: [RingKind] = [.recovery, .strain, .sleep]
+        return FormaGlassGroup {
+            HStack(spacing: Space.s3) {
+                ForEach(kinds, id: \.self) { kind in
+                    let value = snapshot.value(for: kind)
+                    HStack(spacing: Space.s1) {
+                        Circle().fill(DashboardRing.tint(kind: kind, value: value)).frame(width: 8, height: 8)
+                        Text(value.map { "\($0)" } ?? "–")
+                            .font(.formaCaptionStrong.monospacedDigit())
+                            .foregroundStyle(Theme.textPrimary)
+                    }
+                }
+            }
+            .padding(.horizontal, Space.s4)
+            .frame(minHeight: 36)
+            .formaGlass(in: Capsule(), interactive: false)
+        }
+        .transition(.opacity.combined(with: .move(edge: .top)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(kinds.map { kind in
+            "\(kind.title) " + DashboardRing.spokenValue(kind: kind, value: snapshot.value(for: kind))
+        }.joined(separator: ", "))
+        .accessibilityIdentifier("today.compact")
     }
 
     /// Bettzeit des nächsten Schlaffensters für das Band „noch 40 Min bis Bettzeit“.
@@ -196,6 +243,10 @@ struct TodayView: View {
     private func tile(_ kind: TodayTile, snapshot: DashboardDay, recent: [DayMetrics], hours: [HourlyMetrics],
                       signals: DaySignals, period: WeeklyInsight.Period?) -> AnyView {
         switch kind {
+        case .bodyWeather:
+            return AnyView(BodyWeatherTile(wetter: TodayWeather.make(snapshot: snapshot, stress: signals.stress)))
+        case .energyCurve:
+            return AnyView(EnergyCurveTile(sleepDebtHours: snapshot.sleepDebt / 3600))
         case .coach:
             // Einstellung Coach → Kommentare auf Today: Hinweis = 0, wichtig = 1 (niedrige Recovery).
             let priority = (snapshot.recovery ?? 100) < 34 ? 1 : 0
@@ -228,8 +279,6 @@ struct TodayView: View {
             return AnyView(WeeklyRecapLink(period: period).transition(.opacity))
         case .periodReview:
             return AnyView(PeriodReviewTile())
-        case .recoveryTime:
-            return AnyView(RecoveryTimeCard())
         case .mission:
             return AnyView(WeeklyMissionCard(days: hub.days, now: .now))
         case .autoWorkout:
@@ -372,7 +421,7 @@ struct TodayView: View {
                     }
                     RingChips(snapshot: snapshot)
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(minHeight: 56)
                 .contentShape(Rectangle())
             }
@@ -415,7 +464,7 @@ struct TodayView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .contentShape(Rectangle())
             }
         }

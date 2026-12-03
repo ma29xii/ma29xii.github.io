@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// Erholungszeit-Schätzung: wann du wieder hart trainieren kannst. Blendet sich ohne Training der letzten 28 Tage und im Beispielmodus aus.
-struct RecoveryTimeCard: View {
+/// Erholungszeit als Zeile unter „Bereit für“: beide Kacheln sagten dasselbe, Today zeigt sie als eine.
+struct RecoveryTimeLine: View {
     @Environment(DataHub.self) private var hub
     @AppStorage(DayModeStore.key) private var storedMode = ""
-    @State private var showsExplanation = false
+    /// Auf Detailseiten als eigene Karte; die Karte entsteht nur, wenn es eine Schätzung gibt.
+    var asCard = false
 
-    private var estimate: RecoveryTimeEstimate? {
+    static func estimate(hub: DataHub, storedMode: String) -> RecoveryTimeEstimate? {
         guard !hub.isSample else { return nil }
         return RecoveryTimeEstimate.make(
             days: hub.longDays,
@@ -15,38 +16,28 @@ struct RecoveryTimeCard: View {
             sickMode: DayModeLog(encoded: storedMode).mode(on: .now) == .sick)
     }
 
+    static func readyText(_ estimate: RecoveryTimeEstimate) -> String {
+        "Ab " + estimate.readyAt.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+    }
+
     var body: some View {
-        if let estimate {
-            DashboardCard {
-                // Wie „Bereit für“ (A): Kopfzeile, große Aussage, eine Zeile Zeit, Gründe klein.
-                VStack(alignment: .leading, spacing: Space.s3) {
-                    Label("Erholungszeit", systemImage: "hourglass")
-                        .font(.formaCaptionStrong)
-                        .foregroundStyle(Theme.textSecondary)
-                    Text(estimate.title)
-                        .font(.formaDisplay)
-                        .foregroundStyle(estimate.isReady ? Theme.textPrimary : Theme.older)
-                        .minimumScaleFactor(0.7)
-                    if !estimate.isReady {
-                        Text("Ab " + estimate.readyAt.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
-                            .font(.formaCaptionStrong.monospacedDigit())
-                            .foregroundStyle(Theme.textSecondary)
-                    }
-                    ForEach(estimate.reasons, id: \.self) { reason in
-                        Text("· " + reason).font(.formaCaption).foregroundStyle(Theme.textSecondary)
-                    }
-                    DisclosureGroup("Wie wird das berechnet?", isExpanded: $showsExplanation) {
-                        Text(RecoveryTimeEstimate.explanation).font(.formaCaption).foregroundStyle(Theme.textSecondary)
-                            .padding(.top, Space.s1)
-                    }
-                    .font(.formaCaptionStrong)
-                    .frame(minHeight: 44)
-                }
-                .padding(Space.card)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("today.recoverytime")
+        if let estimate = Self.estimate(hub: hub, storedMode: storedMode) {
+            if asCard { DashboardCard { row(estimate).cardPadding() } } else { row(estimate) }
         }
+    }
+
+    private func row(_ estimate: RecoveryTimeEstimate) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
+            Label("Erholungszeit", systemImage: "hourglass")
+                .font(.formaCaptionStrong)
+                .foregroundStyle(Theme.textSecondary)
+            Spacer(minLength: Space.s2)
+            Text(estimate.isReady ? estimate.title : Self.readyText(estimate))
+                .font(.formaCaptionStrong.monospacedDigit())
+                .foregroundStyle(estimate.isReady ? Theme.textPrimary : Theme.older)
+                .multilineTextAlignment(.trailing)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("today.recoverytime")
     }
 }

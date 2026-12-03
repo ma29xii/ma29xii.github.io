@@ -93,7 +93,7 @@ struct WeeklyMissionCard: View {
                     .frame(height: 10)
                     .accessibilityHidden(true)
             }
-            .padding(Space.card)
+            .cardPadding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)

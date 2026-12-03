@@ -3,7 +3,6 @@ import SwiftUI
 /// „Erholung“ über 4 Wochen (F18) mit Erklärung. Nicht „Resilienz“, keine Diagnose.
 struct RecoveryIndexCard: View {
     @Environment(DataHub.self) private var hub
-    @State private var showsExplanation = false
 
     var body: some View {
         let summary = hub.isSample ? nil : RecoveryIndex.summary(days: hub.longDays, endingAt: .now)
@@ -27,13 +26,8 @@ struct RecoveryIndexCard: View {
                 } else {
                     Text("Noch zu wenig Nächte (14 in 4 Wochen nötig)").font(.formaBody).foregroundStyle(Theme.textSecondary)
                 }
-                DisclosureGroup("Wie wird das berechnet?", isExpanded: $showsExplanation) {
-                    Text(RecoveryIndex.explanation).font(.formaCaption).foregroundStyle(Theme.textSecondary).padding(.top, Space.s1)
-                }
-                .font(.formaCaptionStrong)
-                .frame(minHeight: 44)
             }
-            .padding(Space.card)
+            .cardPadding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("today.recoveryindex")

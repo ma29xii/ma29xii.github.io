@@ -6,7 +6,6 @@ struct SleepScoreBreakdownCard: View {
     let night: SleepNight
     let need: TimeInterval
     var napCredit: TimeInterval = 0
-    @State private var showsExplanation = false
 
     var body: some View {
         if let breakdown = SleepScoreBreakdown.make(night, need: need, napCredit: napCredit) {
@@ -29,14 +28,9 @@ struct SleepScoreBreakdownCard: View {
                         .accessibilityLabel(part.title)
                         .accessibilityValue("\(Format.number(part.points)) von \(Format.number(part.maximum)) Punkten")
                     }
-                    DisclosureGroup("Wie wird das berechnet?", isExpanded: $showsExplanation) {
-                        Text(SleepScoreBreakdown.explanation)
-                            .font(.formaCaption).foregroundStyle(Theme.textSecondary).padding(.top, Space.s1)
-                    }
-                    .font(.formaCaptionStrong)
-                    .frame(minHeight: 44)
+                    Text("Schätzung, keine Diagnose").font(.formaCaption).foregroundStyle(Theme.textSecondary)
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityIdentifier("sleep.breakdown")

@@ -105,13 +105,15 @@ struct StressGaugeNeedle: View {
         let fraction = TileVariantRules.gaugeFraction(stress: stress)
         GeometryReader { proxy in
             let radius = min(proxy.size.width / 2, proxy.size.height)
+            // Gerade Enden mit festem Abstand (4 pt) statt runder Kappen: so berühren sich Grün, Gelb und Rot nie.
+            let gap = 2 / (2 * Double.pi * max(1, radius - 6))
             ZStack(alignment: .bottom) {
                 ForEach(StressZone.allCases) { zone in
                     let from = Double(zone.rawValue) / 3
                     Circle()
-                        .trim(from: from / 2 + 0.006, to: (from + 1 / 3) / 2 - 0.006)
+                        .trim(from: from / 2 + gap, to: (from + 1 / 3) / 2 - gap)
                         .rotation(.degrees(180))
-                        .stroke(zone.tint, style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                        .stroke(zone.tint, style: StrokeStyle(lineWidth: 12, lineCap: .butt))
                         .frame(width: 2 * radius - 12, height: 2 * radius - 12)
                         .frame(height: radius, alignment: .top)
                         .offset(y: 6)
@@ -175,7 +177,7 @@ struct EnergyRingMeter: View {
                     Text("Keine Messung").font(.formaBody).foregroundStyle(Theme.textSecondary)
                 }
             }
-            .padding(Space.card)
+            .cardPadding()
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
@@ -241,7 +243,7 @@ struct SleepPlanCountdown: View {
                     Text("Kein Schlafplan").font(.formaBody).foregroundStyle(Theme.textSecondary)
                 }
             }
-            .padding(Space.card)
+            .cardPadding()
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }
     }
@@ -334,7 +336,7 @@ struct ExperimentSegmentsTile: View {
                     .accessibilityHidden(true)
                     Text(status).font(.formaCaptionStrong).foregroundStyle(Theme.textSecondary)
                 }
-                .padding(Space.card)
+                .cardPadding()
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -408,7 +410,7 @@ struct WeekPlanColumns: View {
                         .accessibilityIdentifier("weekplan.calendar")
                 }
             }
-            .padding(Space.card)
+            .cardPadding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("weekplan.card")
