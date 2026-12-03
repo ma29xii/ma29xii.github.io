@@ -6,15 +6,18 @@ import WidgetKit
 struct HealthWidgets: WidgetBundle {
     // In Gruppen geteilt: der Builder kennt nur eine begrenzte Zahl Einträge je Block.
     var body: some Widget {
-        CoreWidgets()
-        HomeVariantWidgets()
-        LockVariantWidgets()
-        ControlWidgets()
+        coreWidgets
+        homeVariantWidgets
+        lockVariantWidgets
+        StartTrainingControl()
+        AddWaterControl()
+        FastingControl()
     }
 }
 
-struct CoreWidgets: WidgetBundle {
-    var body: some Widget {
+extension HealthWidgets {
+    @WidgetBundleBuilder
+    var coreWidgets: some Widget {
         TodayHealthWidget()
         WeekWidget()
         HealthAgeWidget()
@@ -29,8 +32,9 @@ struct CoreWidgets: WidgetBundle {
     }
 }
 
-struct HomeVariantWidgets: WidgetBundle {
-    var body: some Widget {
+extension HealthWidgets {
+    @WidgetBundleBuilder
+    var homeVariantWidgets: some Widget {
         VariantWidget<V_smallRing>()
         VariantWidget<V_smallTriple>()
         VariantWidget<V_smallBed>()
@@ -43,22 +47,15 @@ struct HomeVariantWidgets: WidgetBundle {
     }
 }
 
-struct LockVariantWidgets: WidgetBundle {
-    var body: some Widget {
+extension HealthWidgets {
+    @WidgetBundleBuilder
+    var lockVariantWidgets: some Widget {
         VariantWidget<V_lockRing>()
         VariantWidget<V_lockTriple>()
         VariantWidget<V_lockFood>()
         VariantWidget<V_lockBars>()
         VariantWidget<V_lockCoach>()
         VariantWidget<V_lockEvening>()
-    }
-}
-
-struct ControlWidgets: WidgetBundle {
-    var body: some Widget {
-        StartTrainingControl()
-        AddWaterControl()
-        FastingControl()
     }
 }
 
