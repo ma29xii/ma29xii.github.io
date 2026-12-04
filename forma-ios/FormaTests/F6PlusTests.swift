@@ -6,7 +6,7 @@ final class F6PlusTests: XCTestCase {
 
     func testContextMenuGroupsKeepOldPlusActionsReachable() {
         XCTAssertEqual(QuickAction.foodGroup, [.scan, .track, .plan, .water, .fasting, .weight])
-        XCTAssertEqual(QuickAction.bodyGroup, [.quickTraining, .training, .mood, .caffeine, .breathe, .sleepPlan])
+        XCTAssertEqual(QuickAction.bodyGroup, [.quickTraining, .training, .mood, .caffeine, .breathe, .sleepPlan, .morning])
     }
 
     func testLevelsStayBetweenOneAndFive() {

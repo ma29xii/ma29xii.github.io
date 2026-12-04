@@ -47,6 +47,7 @@ private struct QuickActionFlow: ViewModifier {
                 case .caffeine: PlusCaffeineSheet()
                 case .breathe: BreathingSession()
                 case .sleepPlan: PlusSleepPlanSheet()
+                case .morning: MorgenReglerSheet()
                 case .quickTraining: EmptyView()
                 }
             }

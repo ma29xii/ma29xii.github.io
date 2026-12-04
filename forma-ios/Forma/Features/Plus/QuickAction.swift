@@ -6,13 +6,15 @@ enum QuickAction: String, CaseIterable, Identifiable, Sendable {
     case track, plan, training, water, fasting, weight, mood, caffeine, breathe, sleepPlan
     /// Scanner direkt öffnen und Training sofort starten (auch für Siri und Steuerelemente).
     case scan, quickTraining
+    /// Morgen-Regler: heute Abend Regler bewegen, sehen, wie erholt man morgen aufwacht.
+    case morning
 
     var id: String { rawValue }
     var accessibilityID: String { "quick." + rawValue }
 
     /// Das Kontextmenü der Coach-Pille, in zwei Gruppen.
     static let foodGroup: [QuickAction] = [.scan, .track, .plan, .water, .fasting, .weight]
-    static let bodyGroup: [QuickAction] = [.quickTraining, .training, .mood, .caffeine, .breathe, .sleepPlan]
+    static let bodyGroup: [QuickAction] = [.quickTraining, .training, .mood, .caffeine, .breathe, .sleepPlan, .morning]
 
     var title: String {
         switch self {
@@ -28,6 +30,7 @@ enum QuickAction: String, CaseIterable, Identifiable, Sendable {
         case .sleepPlan: "Schlafplan"
         case .scan: "Essen scannen"
         case .quickTraining: "Training starten"
+        case .morning: "Morgen planen"
         }
     }
 
@@ -44,6 +47,7 @@ enum QuickAction: String, CaseIterable, Identifiable, Sendable {
         case .breathe: "wind"
         case .sleepPlan: "bed.double"
         case .scan: "barcode.viewfinder"
+        case .morning: "moon.stars"
         }
     }
 
@@ -59,7 +63,7 @@ enum QuickAction: String, CaseIterable, Identifiable, Sendable {
         case .mood: Theme.recoveryMid
         case .caffeine: Theme.warning
         case .breathe: Theme.strain
-        case .sleepPlan: Theme.sleep
+        case .sleepPlan, .morning: Theme.sleep
         }
     }
 }

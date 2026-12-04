@@ -54,7 +54,11 @@ final class BreathNudgeDelegate: NSObject, UNUserNotificationCenterDelegate, @un
     static let shared = BreathNudgeDelegate()
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        // Nur Strings über die Actor-Grenze (`UNNotificationResponse` ist nicht Sendable).
         let category = response.notification.request.content.categoryIdentifier
+        let identifier = response.notification.request.identifier
+        // Die Erinnerung „Kurz gehen?“ braucht keine Aktion: Die App öffnet, mehr nicht (keine Atemübung).
+        if identifier == PostMealWalk.kennung { return }
         if await MainActor.run(body: { FoodShoppingReminder.handle(categoryIdentifier: category) }) { return }
         guard response.notification.request.content.categoryIdentifier == BreathNudge.category,
               response.actionIdentifier == BreathNudge.action || response.actionIdentifier == UNNotificationDefaultActionIdentifier
