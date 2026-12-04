@@ -64,9 +64,11 @@ struct ReglerModell: Sendable, Equatable {
     let mittelwerte: [Double]
     /// Mittlere Erholung der Lernpaare.
     let grundlinie: Double
-    /// Reststreuung der Lernpaare in Punkten.
+    /// Reststreuung der Lernpaare in Punkten (Freiheitsgrade n − k − 1).
     let streuung: Double
     let anzahl: Int
+    /// Anteil eigener Daten je Faktor (0 bis 1): `Σc² / (Σc² + λ)`. Ein selten vorkommender Faktor bleibt nahe beim Vorwissen.
+    let anteile: [Double]
 
     /// HEURISTIK, keine Studienwerte: Richtwerte, solange wenig eigene Daten da sind (Schlaf, Belastung, Alkohol, Koffein).
     static let vorwissen: [Double] = [3.5, -1.0, -4.0, -3.0]
@@ -76,12 +78,19 @@ struct ReglerModell: Sendable, Equatable {
     static let lambda = 8.0
     static let mindestPaare = 14
 
-    /// Anteil, den deine Daten an den Gewichten haben (0 bis 1).
-    var eigenerAnteil: Double { Double(anzahl) / (Double(anzahl) + Self.lambda) }
+    /// Vorzeichen, die physiologisch Sinn ergeben: Schlaf hilft, Belastung, Alkohol und spätes Koffein kosten Erholung.
+    /// Ein Zufallstreffer mit falschem Vorzeichen wird auf 0 geklemmt (kein erkennbarer Zusammenhang).
+    private static func geklemmt(_ beta: [Double]) -> [Double] {
+        [max(0, beta[0]), min(0, beta[1]), min(0, beta[2]), min(0, beta[3])]
+    }
+
+    /// Mittlerer Anteil, den deine Daten an den Gewichten haben (0 bis 1).
+    var eigenerAnteil: Double { anteile.isEmpty ? 0 : anteile.reduce(0, +) / Double(anteile.count) }
     var istSchaetzung: Bool { anzahl < Self.mindestPaare }
 
     static let leer = ReglerModell(gewichte: vorwissen, mittelwerte: typischeMerkmale,
-                                   grundlinie: standardGrundlinie, streuung: 10, anzahl: 0)
+                                   grundlinie: standardGrundlinie, streuung: 10, anzahl: 0,
+                                   anteile: [Double](repeating: 0, count: vorwissen.count))
 
     /// Ridge-Regression zum Vorwissen: (XᵀX + λI) β = Xᵀy + λ β₀ auf zentrierten Werten.
     static func lerne(_ paare: [ReglerLernpaar]) -> ReglerModell {
@@ -107,22 +116,28 @@ struct ReglerModell: Sendable, Equatable {
             a[i][i] += lambda
             b[i] += lambda * vorwissen[i]
         }
-        let beta = loese(a, b) ?? vorwissen
+        let beta = geklemmt(loese(a, b) ?? vorwissen)
+        // Information je Faktor: Σc² (Streuung des Faktors in den Lerntagen) gegen das Gewicht des Vorwissens.
+        let anteile = (0..<k).map { i in a[i][i] - lambda }.map { $0 / ($0 + lambda) }
 
         var rest = 0.0
         for (x, y) in zip(xs, ys) {
             let fit = my + (0..<k).reduce(0.0) { $0 + beta[$1] * (x[$1] - mx[$1]) }
             rest += (y - fit) * (y - fit)
         }
-        let sd = n >= 5 ? (rest / Double(n - 1)).squareRoot() : 10
-        return ReglerModell(gewichte: beta, mittelwerte: mx, grundlinie: my, streuung: sd, anzahl: n)
+        // n − k − 1 Freiheitsgrade (vier Faktoren plus Grundlinie), sonst ist die Streuung zu klein.
+        let sd = n > k + 3 ? (rest / Double(n - k - 1)).squareRoot() : 10
+        return ReglerModell(gewichte: beta, mittelwerte: mx, grundlinie: my, streuung: sd, anzahl: n, anteile: anteile)
     }
 
-    /// Prognose der Erholung für einen Abend.
+    /// z-Wert für einen 80-%-Bereich.
+    static let z80 = 1.28
+
+    /// Prognose der Erholung für einen Abend. `von` bis `bis` ist ein 80-%-Bereich.
     func prognose(_ f: ReglerFaktoren) -> ReglerPrognose {
         let roh = rohwert(f)
         let mitte = Int(min(max(roh, 1), 99).rounded())
-        let halb = max(4, streuung) * (1 + (1 - eigenerAnteil) * 0.5)
+        let halb = Self.z80 * max(4, streuung) * (1 + (1 - eigenerAnteil) * 0.5)
         let von = Int(min(max(roh - halb, 1), 99).rounded())
         let bis = Int(min(max(roh + halb, 1), 99).rounded())
         return ReglerPrognose(wert: mitte, von: von, bis: bis)

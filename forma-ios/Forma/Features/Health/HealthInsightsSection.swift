@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 /// Leerer Zustand ohne Daten: sagt in einem ruhigen Satz, was fehlt und wohin es führt (Erststart, keine Verbindung).
@@ -40,10 +41,17 @@ struct HealthInsightsSection: View {
     @Environment(DataHub.self) private var hub
     @State private var journal: [String: Set<JournalTag>] = [:]
     @State private var pickedPixel: YearPixels.Zelle?
+    @State private var scrubX: CGFloat = 0
     @State private var pixels: [YearPixels.Zelle] = []
     @State private var twins: [DayTwinFinder.Treffer] = []
     @State private var lines: [TimeCapsule.Zeile] = []
     @State private var helps: [HelpAnalysis.Befund] = []
+    @Query private var foodWeights: [FoodWeightEntry]
+
+    init() {
+        let since = Calendar.current.date(byAdding: .day, value: -400, to: .now) ?? .distantPast
+        _foodWeights = Query(filter: #Predicate<FoodWeightEntry> { $0.date >= since })
+    }
 
     var body: some View {
         Group {
@@ -60,7 +68,7 @@ struct HealthInsightsSection: View {
             }
         }
         // Rechnung (rund 740 Snapshot-Lesungen) nur bei neuen Daten, nicht bei jedem Render.
-        .task(id: hub.longDays.count) {
+        .task(id: hub.longDays.count + foodWeights.count) {
             journal = JournalStore.standard.load()
             guard !hub.isSample else { twins = []; lines = []; helps = []; pixels = []; return }
             let calendar = Calendar.forma
@@ -92,17 +100,22 @@ struct HealthInsightsSection: View {
     /// Eigene Tags (Journal) gegen die HRV am Folgetag. Nur klare Befunde und „unklar“; „zu wenig“ bleibt unsichtbar.
     private func helpFindings(days: [DayMetrics], calendar: Calendar) -> [HelpAnalysis.Befund] {
         guard !journal.isEmpty else { return [] }
-        let hrvByDay = Dictionary(days.compactMap { day in day.hrv.map { (day.date, $0) } }, uniquingKeysWith: { _, last in last })
+        // Folgetag über den Kalender (Zeitumstellung), nicht über „+ 86 400 Sekunden“.
+        let hrvByDay = Dictionary(days.compactMap { day in day.hrv.map { (calendar.startOfDay(for: day.date), $0) } },
+                                  uniquingKeysWith: { _, last in last })
         let helpDays = days.map { day in
-            HelpDay(date: day.date,
-                    tags: Set((journal[DaySnapshotStore.key(day.date, calendar: calendar)] ?? []).map(\.title)),
-                    outcome: hrvByDay[day.date.adding(days: 1)])
+            let next = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day.date))
+            return HelpDay(date: day.date,
+                           tags: Set((journal[DaySnapshotStore.key(day.date, calendar: calendar)] ?? []).map(\.title)),
+                           outcome: next.flatMap { hrvByDay[$0] })
         }
         return HelpAnalysis.auswerten(tage: helpDays).filter { $0.urteil != .zuWenig }
     }
 
     private func year(_ cells: [YearPixels.Zelle]) -> some View {
         let columns = 53
+        let thresholds = YearPixels.schwellen(cells)
+        let calendar = Calendar.forma
         return VStack(alignment: .leading, spacing: Space.s2) {
             DashboardHeading(title: "Dein Jahr")
             Canvas { context, size in
@@ -111,7 +124,7 @@ struct HealthInsightsSection: View {
                     let rect = CGRect(x: CGFloat(cell.spalte) * width + 1, y: CGFloat(cell.zeile) * height + 1,
                                       width: max(1, width - 2), height: max(1, height - 2))
                     context.fill(Path(roundedRect: rect, cornerRadius: 2),
-                                 with: .color(YearPixels.farbe(cell.score.map(YearPixels.wetter))))
+                                 with: .color(YearPixels.farbe(stufe: YearPixels.stufe(cell.score, schwellen: thresholds))))
                 }
                 if let picked = pickedPixel {
                     let rect = CGRect(x: CGFloat(picked.spalte) * width, y: CGFloat(picked.zeile) * height, width: width, height: height)
@@ -120,32 +133,91 @@ struct HealthInsightsSection: View {
             }
             .aspectRatio(CGFloat(columns) / 7, contentMode: .fit)
             .overlay {
+                // Ziehen statt Tippen: 6-pt-Zellen trifft kein Finger. Die Lupe zeigt den Tag über dem Finger.
                 GeometryReader { proxy in
                     Color.clear.contentShape(Rectangle())
-                        .onTapGesture(coordinateSpace: .local) { point in
-                            guard let hit = YearPixels.zelle(at: point, size: proxy.size, wochen: columns) else { return }
-                            pickedPixel = cells.first { $0.spalte == hit.spalte && $0.zeile == hit.zeile }
+                        .gesture(
+                            DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                                .onChanged { drag in
+                                    guard let hit = YearPixels.zelle(at: drag.location, size: proxy.size, wochen: columns) else { return }
+                                    let cell = cells.first { $0.spalte == hit.spalte && $0.zeile == hit.zeile }
+                                    if cell?.date != pickedPixel?.date { pickedPixel = cell }
+                                    scrubX = drag.location.x
+                                }
+                        )
+                        .overlay(alignment: .topLeading) {
+                            if let picked = pickedPixel {
+                                loupe(picked, thresholds: thresholds)
+                                    .position(x: min(max(scrubX, 70), max(70, proxy.size.width - 70)), y: -22)
+                                    .allowsHitTesting(false)
+                            }
                         }
                 }
             }
             .sensoryFeedback(.selection, trigger: pickedPixel?.date)
+            legend
             Group {
                 if let picked = pickedPixel {
-                    Text("\(picked.date.formatted(.dateTime.weekday(.wide).day().month(.wide))): \(picked.score.map { YearPixels.wetter(score: $0).titel } ?? "keine Daten")")
+                    Text(pixelText(picked, thresholds: thresholds))
                 } else {
-                    Text("Tippe auf einen Tag.").foregroundStyle(Theme.textSecondary)
+                    Text("Ziehe über das Jahr, um Tage zu sehen.").foregroundStyle(Theme.textSecondary)
                 }
             }
             .font(.formaCaption)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Dein Jahr in Pixeln: \(YearPixels.verteilung(cells).map { "\($0.value) Tage \($0.key.titel)" }.sorted().joined(separator: ", "))")
+        .padding(.top, Space.s5)
+        .accessibilityRepresentation {
+            VStack {
+                ForEach(YearPixels.monate(cells, calendar: calendar)) { month in
+                    Text(monthText(month))
+                }
+            }
+            .accessibilityLabel("Dein Jahr in Pixeln, nach Monaten")
+        }
         .accessibilityIdentifier("health.year")
+    }
+
+    private var legend: some View {
+        HStack(spacing: Space.s2) {
+            Text("niedrig").font(.formaMicro).foregroundStyle(Theme.textTertiary)
+            ForEach(0..<5, id: \.self) { stufe in
+                RoundedRectangle(cornerRadius: 2).fill(YearPixels.farbe(stufe: stufe)).frame(width: 14, height: 10)
+            }
+            Text("hoch").font(.formaMicro).foregroundStyle(Theme.textTertiary)
+            Text("Mittel aus Erholung und Schlaf, Stufen nach deinen eigenen Werten.")
+                .font(.formaMicro).foregroundStyle(Theme.textTertiary)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func loupe(_ cell: YearPixels.Zelle, thresholds: [Double]) -> some View {
+        let stufe = YearPixels.stufe(cell.score, schwellen: thresholds)
+        return HStack(spacing: Space.s2) {
+            RoundedRectangle(cornerRadius: 3).fill(YearPixels.farbe(stufe: stufe)).frame(width: 18, height: 18)
+            Text(cell.date.formatted(.dateTime.day().month(.abbreviated)))
+                .font(.formaCaptionStrong.monospacedDigit())
+                .foregroundStyle(Theme.textPrimary)
+        }
+        .padding(.horizontal, Space.s3).padding(.vertical, Space.s2)
+        .formaGlass(in: Capsule())
+    }
+
+    private func pixelText(_ cell: YearPixels.Zelle, thresholds: [Double]) -> String {
+        let day = cell.date.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        guard let score = cell.score else { return "\(day): keine Daten" }
+        let level = YearPixels.stufe(score, schwellen: thresholds).map { YearPixels.stufenNamen[$0] } ?? ""
+        return "\(day): \(Int(score.rounded())), \(level)"
+    }
+
+    private func monthText(_ month: YearPixels.Monat) -> String {
+        let name = month.start.formatted(.dateTime.month(.wide).year())
+        guard let mean = month.mittel else { return "\(name): keine Daten" }
+        return "\(name): \(month.tageMitWert) Tage mit Wert, Mittel \(Int(mean.rounded()))"
     }
 
     private func help(_ findings: [HelpAnalysis.Befund]) -> some View {
         VStack(alignment: .leading, spacing: Space.s2) {
-            DashboardHeading(title: "Was hat wirklich geholfen?")
+            DashboardHeading(title: "Was könnte geholfen haben?")
             ForEach(findings.prefix(5)) { finding in
                 HStack(alignment: .firstTextBaseline, spacing: Space.s3) {
                     Image(systemName: helpSymbol(finding.urteil))
@@ -160,7 +232,7 @@ struct HealthInsightsSection: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            Text("HRV am Folgetag, aus deinen eigenen Tagen. Ein Hinweis, kein Beweis.")
+            Text("HRV am Folgetag, aus deinen eigenen Tagen. Ein Hinweis, kein Beweis; andere Gründe sind möglich.")
                 .font(.formaMicro)
                 .foregroundStyle(Theme.textTertiary)
         }
@@ -197,17 +269,31 @@ struct HealthInsightsSection: View {
         guard let now = days.last(where: { $0.date == today }) else { return [] }
         let target = TwinDay(date: now.date, hrv: now.hrv, restingHR: now.restingHR,
                              sleepHours: now.sleep.map { $0.asleep / 3600 })
+        let calendar = Calendar.forma
         let history = days.filter { $0.date < today }.map { day in
             TwinDay(date: day.date, hrv: day.hrv, restingHR: day.restingHR, sleepHours: day.sleep.map { $0.asleep / 3600 },
-                    nextDayRecovery: hub.snapshot(on: day.date.adding(days: 1))?.recovery.map(Double.init))
+                    nextDayRecovery: hub.snapshot(on: day.date.adding(days: 1))?.recovery.map(Double.init),
+                    tags: (journal[DaySnapshotStore.key(day.date, calendar: calendar)] ?? []).map(\.title).sorted())
         }
         return DayTwinFinder.finde(heute: target, historie: history)
     }
 
     private func capsuleLines(days: [DayMetrics], today: Date, calendar: Calendar) -> [TimeCapsule.Zeile] {
         guard let now = days.last(where: { $0.date == today }) else { return [] }
-        func capsule(_ day: DayMetrics) -> CapsuleDay { CapsuleDay(date: day.date, restingHR: day.restingHR, hrv: day.hrv) }
-        return TimeCapsule.zeilen(heute: capsule(now), historie: days.filter { $0.date < today }.map(capsule), calendar: calendar)
+        // Gewicht je Tag: Einträge aus dem Essens-Teil, ergänzt um Apple Health (Kurzbefehl); mehrere am Tag: der letzte.
+        var weightByDay: [Date: Double] = [:]
+        for point in hub.healthKitWeights { weightByDay[calendar.startOfDay(for: point.date)] = point.kg }
+        for entry in foodWeights.sorted(by: { $0.date < $1.date }) where (1...500).contains(entry.kilograms) {
+            weightByDay[calendar.startOfDay(for: entry.date)] = entry.kilograms
+        }
+        func capsule(_ day: DayMetrics) -> CapsuleDay {
+            CapsuleDay(date: day.date, weightKg: weightByDay[calendar.startOfDay(for: day.date)], restingHR: day.restingHR, hrv: day.hrv)
+        }
+        // Gewichte ohne Tageswerte (kein Eintrag in `days`) zählen mit, damit die Zeile auch ohne Messtag erscheint.
+        let known = Set(days.map { calendar.startOfDay(for: $0.date) })
+        let extra = weightByDay.filter { !known.contains($0.key) && $0.key < today }
+            .map { CapsuleDay(date: $0.key, weightKg: $0.value, restingHR: nil, hrv: nil) }
+        return TimeCapsule.zeilen(heute: capsule(now), historie: days.filter { $0.date < today }.map(capsule) + extra, calendar: calendar)
     }
 
     // MARK: Anzeige
@@ -221,12 +307,14 @@ struct HealthInsightsSection: View {
                     .font(.formaCaptionStrong.monospacedDigit())
                     .foregroundStyle(Theme.textSecondary)
             }
-            Text("Am \(best.tag.date.formatted(.dateTime.day().month(.wide))) warst du fast gleich drauf: HRV \(Int(best.tag.hrv ?? 0)), Ruhepuls \(Int(best.tag.restingHR ?? 0)), Schlaf \(Format.number(best.tag.sleepHours ?? 0, decimals: 1)) h.")
+            Text("\(twinIntro(best)) HRV \(Int(best.tag.hrv ?? 0)), Ruhepuls \(Int(best.tag.restingHR ?? 0)), Schlaf \(Format.number(best.tag.sleepHours ?? 0, decimals: 1)) h.")
                 .font(.formaBody)
                 .foregroundStyle(Theme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             if let recovery = DayTwinFinder.erwarteteErholung(all) {
-                Text("Danach lag deine Erholung im Schnitt bei \(Int(recovery.rounded())).")
+                let values = all.compactMap(\.tag.nextDayRecovery)
+                let range = values.count >= 2 ? " (\(Int((values.min() ?? 0).rounded())) bis \(Int((values.max() ?? 0).rounded())))" : ""
+                Text("Nach den \(all.count) ähnlichsten Tagen lag deine Erholung im Schnitt bei \(Int(recovery.rounded()))\(range).")
                     .font(.formaRowTitle)
             }
             let tips = DayTwinFinder.empfehlung(all).prefix(3)
@@ -243,9 +331,17 @@ struct HealthInsightsSection: View {
         .accessibilityIdentifier("health.twin")
     }
 
+    /// „Ähnlich“ erst ab 70 %; darunter ist es nur der ähnlichste Tag.
+    private func twinIntro(_ best: DayTwinFinder.Treffer) -> String {
+        let date = best.tag.date.formatted(.dateTime.day().month(.wide))
+        return best.aehnlichkeit >= 70 ? "Am \(date) warst du ähnlich drauf:" : "Der ähnlichste frühere Tag war der \(date):"
+    }
+
     private func capsule(_ lines: [TimeCapsule.Zeile]) -> some View {
         VStack(alignment: .leading, spacing: Space.s2) {
             DashboardHeading(title: "Zeitkapsel")
+            Text("7-Tage-Mittel gegen 7-Tage-Mittel; kleine Änderungen bleiben grau.")
+                .font(.formaMicro).foregroundStyle(Theme.textTertiary)
             ForEach(lines) { line in
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(line.name), \(line.vergleich)")

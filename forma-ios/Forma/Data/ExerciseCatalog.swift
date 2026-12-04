@@ -119,7 +119,8 @@ enum ExerciseCatalog {
             switch self {
             case .press: "Oben einatmen, Bauch fest. Beim Drücken ausatmen."
             case .pull: "Vor dem Zug einatmen, beim Ziehen ausatmen, beim Zurückführen wieder einatmen."
-            case .legs: "Oben tief in den Bauch einatmen und die Luft halten, bis du die schwerste Stelle geschafft hast. Oben ausatmen."
+            // Kein langes Luftanhalten empfohlen (Pressatmung treibt den Blutdruck hoch, besonders bei Hypertonie): kurz bremsen, dann ausatmen.
+            case .legs: "Oben tief in den Bauch einatmen, Bauch fest. Beim Hochdrücken ausatmen. Nicht lange die Luft anhalten."
             case .isolation: "Beim Anspannen ausatmen, beim Zurückführen einatmen."
             case .core: "Beim Einrollen ausatmen, beim Zurückgehen einatmen."
             case .hold: "Ruhig und gleichmäßig weiteratmen, den Bauch dabei fest halten."

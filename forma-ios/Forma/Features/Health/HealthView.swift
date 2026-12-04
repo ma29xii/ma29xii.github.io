@@ -24,11 +24,18 @@ enum HealthTile: String, TileKind {
 /// Health Age, Vitalwerte und Biomarker mit direktem Zugang zu ihren Details.
 struct HealthView: View {
     @Environment(DataHub.self) private var hub
-    @Query(sort: \WorkoutSession.start, order: .reverse) private var sessions: [WorkoutSession]
+    @Query private var sessions: [WorkoutSession]
     @State private var editingTiles = false
     @State private var collapsed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var zoom
+
+    /// Health Age rechnet mit der Historie des Hubs (rund 400 Tage); ältere Einheiten werden nicht gebraucht.
+    init() {
+        let since = Calendar.current.date(byAdding: .day, value: -400, to: .now) ?? .distantPast
+        _sessions = Query(filter: #Predicate<WorkoutSession> { $0.start >= since },
+                          sort: \WorkoutSession.start, order: .reverse)
+    }
 
     var body: some View {
         let age = bodyAgeOutcome(hub: hub, sessions: sessions)

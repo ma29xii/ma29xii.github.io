@@ -6,6 +6,9 @@ enum MorgenReglerDaten {
     static let grammProDrink = 14.0
     /// Es werden höchstens so viele der jüngsten Paare gelernt.
     static let maxPaare = 90
+    /// Ab dieser Uhrzeit gilt die Belastung des Tages als weitgehend gelaufen (Kachel mit Zahl, Prognose automatisch gemerkt).
+    static let abendStunde = 17
+    static let merkStunde = 21
 
     /// Lernpaare: Tag D (Belastung, Alkohol, Koffein) mit der Nacht danach und der Erholung am Morgen D+1.
     /// `alkoholGramm` und `spaetKoffeinTage` sind je Tagesbeginn geschlüsselt (wie bei `AlcoholEffect`).
@@ -19,6 +22,8 @@ enum MorgenReglerDaten {
             guard calendar.isDate(morgen.date, inSameDayAs: start.adding(days: 1)),
                   let nacht = morgen.sleep, nacht.asleep > 3 * 3600, morgen.hrv != nil else { continue }
             let davor = Array(tage[...i])
+            // Ehrlich benannt: Zielgröße ist der angezeigte Erholungswert, und der enthält den Schlafwert selbst.
+            // Der Schlaf-Zusammenhang ist deshalb teils die Formel (Zirkelschluss); die Oberfläche sagt „Prognose deines Erholungswerts“.
             let score = DashboardDay.sleepScore(morgen, history: davor) ?? 0
             let erholung = Double(ScoreEngine.recovery(today: morgen, history: davor, sleepScore: score))
             let f = ReglerFaktoren(schlafStunden: nacht.asleep / 3600,
@@ -33,15 +38,21 @@ enum MorgenReglerDaten {
     /// Startstellung der Regler für heute Abend: bisherige Belastung, eingetragener Alkohol und Koffein,
     /// Schlaf = Schnitt der letzten Nächte (sonst Bedarf, sonst 7,5 h).
     static func start(heute: DayMetrics, historie: [DayMetrics], alkoholGramm: [Date: Double],
-                      spaetKoffeinTage: Set<Date>, calendar: Calendar = .forma) -> ReglerFaktoren {
+                      spaetKoffeinTage: Set<Date>, calendar: Calendar = .forma, jetzt: Date = .now) -> ReglerFaktoren {
         let start = calendar.startOfDay(for: heute.date)
+        // Das Modell lernt mit der Belastung des ganzen Tages. Vor dem Abend ist die bisherige Belastung zu klein
+        // und die Prognose fiele zu gut aus: dann gilt der übliche Tageswert (Median der letzten 14 Tage), falls höher.
+        let bisher = Double(ScoreEngine.strain(heute))
+        let ganzeTage = historie.filter { $0.date < start }.sorted { $0.date < $1.date }.suffix(14).map { Double(ScoreEngine.strain($0)) }.sorted()
+        let typisch = ganzeTage.count >= 5 ? ganzeTage[ganzeTage.count / 2] : nil
+        let belastung = calendar.component(.hour, from: jetzt) < abendStunde ? max(bisher, typisch ?? bisher) : bisher
         let letzte = historie.sorted { $0.date < $1.date }.suffix(14).compactMap { d -> Double? in
             guard let s = d.sleep?.asleep, s > 3 * 3600 else { return nil }
             return s / 3600
         }
         let schlaf = letzte.isEmpty ? 7.5 : letzte.reduce(0, +) / Double(letzte.count)
         return ReglerFaktoren(schlafStunden: (schlaf * 2).rounded() / 2,
-                              belastung: Double(ScoreEngine.strain(heute)),
+                              belastung: belastung,
                               drinks: ((alkoholGramm[start] ?? 0) / grammProDrink).rounded(),
                               spaetKoffein: spaetKoffeinTage.contains(start))
     }
@@ -64,6 +75,8 @@ struct ReglerTreffer: Sendable, Equatable, Codable, Identifiable {
     let tag: String
     var prognose: Double
     var echt: Double?
+    /// Prognose der verschobenen Regler („Plan“). Zählt nicht fürs Konto: Hält sich Maxi nicht daran, ist das nicht der Fehler des Modells.
+    var plan: Double?
     var id: String { tag }
 }
 
@@ -90,9 +103,24 @@ struct ReglerTrefferKonto {
     /// Merkt die Prognose für den Morgen `fuer` (überschreibt eine frühere desselben Tages). Hält höchstens 60.
     func speichere(prognose: Int, fuer: Date, calendar: Calendar = .forma) {
         let tag = Self.tagesschluessel(fuer, calendar: calendar)
+        let alt = laden().first { $0.tag == tag }
         var liste = laden().filter { $0.tag != tag }
-        liste.append(ReglerTreffer(tag: tag, prognose: Double(prognose), echt: nil))
+        liste.append(ReglerTreffer(tag: tag, prognose: Double(prognose), echt: nil, plan: alt?.plan))
         liste.sort { $0.tag < $1.tag }
+        schreibe(Array(liste.suffix(60)))
+    }
+
+    /// Merkt den Plan (verschobene Regler) separat. Gibt es für den Tag noch keine Prognose aus echten Werten,
+    /// legt der Eintrag sie mit `prognose` an (die Prognose aus den echten Werten, nie der Plan).
+    func merkePlan(_ plan: Int, prognose: Int, fuer: Date, calendar: Calendar = .forma) {
+        let tag = Self.tagesschluessel(fuer, calendar: calendar)
+        var liste = laden()
+        if let i = liste.firstIndex(where: { $0.tag == tag }) {
+            liste[i].plan = Double(plan)
+        } else {
+            liste.append(ReglerTreffer(tag: tag, prognose: Double(prognose), echt: nil, plan: Double(plan)))
+            liste.sort { $0.tag < $1.tag }
+        }
         schreibe(Array(liste.suffix(60)))
     }
 
@@ -119,5 +147,37 @@ struct ReglerTrefferKonto {
         guard geprueft.count >= 3 else { return nil }
         let summe = geprueft.reduce(0.0) { $0 + abs($1.prognose - ($1.echt ?? $1.prognose)) }
         return (summe / Double(geprueft.count), geprueft.count)
+    }
+}
+
+// MARK: Eingabe an einer Stelle bauen
+
+extension MorgenReglerDaten {
+    /// Erholung der letzten 30 Tage je Tagesbeginn, damit das Treffer-Konto Prognosen prüfen kann.
+    static func echteErholung(_ days: [DayMetrics], calendar: Calendar = .forma) -> [Date: Double] {
+        let sorted = days.sorted { $0.date < $1.date }
+        var result: [Date: Double] = [:]
+        for index in sorted.indices.suffix(30) {
+            let day = sorted[index]
+            guard day.sleep != nil, day.hrv != nil else { continue }
+            let history = Array(sorted[..<index])
+            let score = DashboardDay.sleepScore(day, history: history) ?? 0
+            result[calendar.startOfDay(for: day.date)] = Double(ScoreEngine.recovery(today: day, history: history, sleepScore: score))
+        }
+        return result
+    }
+
+    /// Eine Quelle für Kachel und Blatt: gleiche Daten, gleiche Zahl. `nil` ohne Tage oder mit Beispieldaten.
+    static func eingabe(tage: [DayMetrics], isSample: Bool, alkoholGrammProEintrag: [(date: Date, gramm: Double)],
+                        koffein: [(date: Date, milligrams: Double)], calendar: Calendar = .forma) -> MorgenReglerEingabe? {
+        guard !isSample, !tage.isEmpty else { return nil }
+        // „Heute“ ist der heutige Tag, auch wenn der letzte Datensatz älter ist (sonst gälte die Prognose für übermorgen).
+        let today = calendar.startOfDay(for: .now)
+        let heute = tage.last { calendar.startOfDay(for: $0.date) == today } ?? DayMetrics(date: today)
+        let alkohol = Dictionary(grouping: alkoholGrammProEintrag) { calendar.startOfDay(for: $0.date) }
+            .mapValues { $0.reduce(0) { $0 + $1.gramm } }
+        return MorgenReglerEingabe(heute: heute, historie: tage, alkoholGramm: alkohol,
+                                   spaetKoffeinTage: JournalEffect.lateCaffeineDays(koffein),
+                                   echteErholung: echteErholung(tage, calendar: calendar))
     }
 }

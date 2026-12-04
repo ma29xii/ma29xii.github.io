@@ -4,8 +4,13 @@ import SwiftUI
 /// Journal: Tags für heute setzen und sehen, wie deine Nächte danach aussehen (Ruhepuls, HRV, Schlaf).
 struct JournalCard: View {
     @Environment(DataHub.self) private var hub
-    @Query(sort: \CaffeineEntry.date) private var caffeine: [CaffeineEntry]
+    @Query private var caffeine: [CaffeineEntry]
     @State private var entries: [String: Set<JournalTag>] = JournalStore.standard.load()
+
+    init() {
+        let since = Calendar.current.date(byAdding: .day, value: -120, to: .now) ?? .distantPast
+        _caffeine = Query(filter: #Predicate<CaffeineEntry> { $0.date >= since }, sort: \CaffeineEntry.date)
+    }
 
     var body: some View {
         let calendar = Calendar.forma

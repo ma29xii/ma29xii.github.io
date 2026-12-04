@@ -51,7 +51,8 @@ struct AgeOrb: View {
     @Environment(\.scenePhase) private var scenePhase
     /// Startet sichtbar: sonst zeichnet das erste Bild die ruhende Pose und springt dann in die Bewegung.
     @State private var isVisible = true
-    @State private var motion = OrbMotion()
+    /// Gemeinsamer Sensor mit dem Sternenfeld: nur ein `CMMotionManager` in der App.
+    @State private var holdsTilt = false
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     let mood: OrbMood
 
@@ -63,7 +64,7 @@ struct AgeOrb: View {
         let mood = mood
         // Energiesparmodus: halbe Bildrate und keine Neigung (Sensor aus).
         TimelineView(.animation(minimumInterval: lowPower ? 1.0 / 15 : 1.0 / 30, paused: paused)) { tick in
-            let tilt = tilting ? motion.offset(at: tick.date) : Tilt()
+            let tilt = tilting ? MainActor.assumeIsolated { FormaTiltHub.shared.offset(at: tick.date) } : Tilt()
             // Beim Pausieren bleibt die letzte Pose stehen; nur „Bewegung reduzieren“ zeigt die ruhige Grundpose.
             // Früher sprang die Kugel beim Weg- und Zurückscrollen zwischen Bewegung und Grundpose.
             let time = still ? 0 : tick.date.timeIntervalSinceReferenceDate
@@ -71,13 +72,20 @@ struct AgeOrb: View {
                 Self.draw(in: context, size: size, mood: mood, tilt: tilt, time: time, live: !still)
             }
         }
-        .onChange(of: tilting, initial: true) { motion.setActive(tilting) }
+        .onChange(of: tilting, initial: true) { setTilt(tilting) }
+        .onDisappear { setTilt(false) }
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         }
         // Pausiert erst, wenn fast nichts mehr zu sehen ist (die Kugel ist dann längst ausgeblendet).
         .onScrollVisibilityChange(threshold: 0.02) { isVisible = $0 }
         .accessibilityHidden(true)
+    }
+
+    private func setTilt(_ on: Bool) {
+        guard on != holdsTilt else { return }
+        holdsTilt = on
+        if on { FormaTiltHub.shared.acquire() } else { FormaTiltHub.shared.release() }
     }
 
     private enum Depth: Int, CaseIterable {
