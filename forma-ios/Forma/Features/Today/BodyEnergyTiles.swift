@@ -57,7 +57,7 @@ struct BodyWeatherScreenBackground: View {
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     var body: some View {
-        let still = reduceMotion || reduceTransparency || lowPower
+        let still = reduceMotion || reduceTransparency || lowPower || FormaApp.isUITest
         TimelineView(.animation(minimumInterval: 1.0 / 10.0, paused: still)) { context in
             MeshGradient(width: 3, height: 3,
                          points: BodyWeatherMesh.punkte(t: still ? 0 : context.date.timeIntervalSinceReferenceDate),

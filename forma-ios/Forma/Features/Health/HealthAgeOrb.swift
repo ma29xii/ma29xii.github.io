@@ -56,7 +56,9 @@ struct AgeOrb: View {
     let mood: OrbMood
 
     var body: some View {
-        let paused = reduceMotion || scenePhase != .active || !isVisible
+        // Im UI-Rundgang steht der Orb still: Dauer-Animationen halten die App „beschäftigt“ und XCUITest wartet ewig.
+        let still = reduceMotion || FormaApp.isUITest
+        let paused = still || scenePhase != .active || !isVisible
         let tilting = !paused && !lowPower
         let mood = mood
         // Energiesparmodus: halbe Bildrate und keine Neigung (Sensor aus).
@@ -64,9 +66,9 @@ struct AgeOrb: View {
             let tilt = tilting ? motion.offset(at: tick.date) : Tilt()
             // Beim Pausieren bleibt die letzte Pose stehen; nur „Bewegung reduzieren“ zeigt die ruhige Grundpose.
             // Früher sprang die Kugel beim Weg- und Zurückscrollen zwischen Bewegung und Grundpose.
-            let time = reduceMotion ? 0 : tick.date.timeIntervalSinceReferenceDate
+            let time = still ? 0 : tick.date.timeIntervalSinceReferenceDate
             Canvas { context, size in
-                Self.draw(in: context, size: size, mood: mood, tilt: tilt, time: time, live: !reduceMotion)
+                Self.draw(in: context, size: size, mood: mood, tilt: tilt, time: time, live: !still)
             }
         }
         .onChange(of: tilting, initial: true) { motion.setActive(tilting) }

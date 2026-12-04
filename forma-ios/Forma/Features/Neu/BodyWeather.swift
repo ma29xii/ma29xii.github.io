@@ -116,7 +116,9 @@ struct BodyWeatherBackground: View {
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     var body: some View {
-        let modus = BodyWeatherMotion.modus(lowPower: lowPower, reduceMotion: reduceMotion, reduceTransparency: reduceTransparency)
+        // Im UI-Rundgang steht das Bild still: Dauer-Animationen halten XCUITest auf.
+        let modus = BodyWeatherMotion.modus(lowPower: lowPower, reduceMotion: reduceMotion || FormaApp.isUITest,
+                                            reduceTransparency: reduceTransparency)
         Group {
             if modus != .aus {
                 TimelineView(.animation(minimumInterval: 1.0 / BodyWeatherMotion.fps, paused: modus == .statisch)) { context in
@@ -176,7 +178,7 @@ struct LivePulseModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         // Im Stromsparmodus pulsiert nichts (liest beim Aufbau; reicht, weil die Karte oft neu entsteht).
-        let still = reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled
+        let still = reduceMotion || FormaApp.isUITest || ProcessInfo.processInfo.isLowPowerModeEnabled
         content
             .scaleEffect(an && !still ? 1.035 : 1.0)
             .animation(still ? nil : .easeInOut(duration: LivePulse.periode(bpm: bpm) / 2).repeatForever(autoreverses: true), value: an)
