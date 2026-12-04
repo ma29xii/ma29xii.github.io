@@ -47,6 +47,8 @@ final class AppState {
     /// Die Trainings-Zusammenfassung ist offen oder unterwegs. Andere Fenster (z. B. wartender Scan) warten so lange.
     var isWorkoutSummaryActive: Bool { workoutSummaryIncoming || finishedSession != nil }
     var showProfile = false
+    /// Seite der Einstellungen, auf der das Profil-Blatt direkt öffnet (z. B. Datenquellen), danach `nil`.
+    var profileDestination: SettingsDestination?
     /// Der Coach-Chat ist als Vollbild offen. Er ist kein Reiter, sondern öffnet über die Eingabe-Pille der Tab-Leiste.
     var showCoach = false
     /// Die Pille „Frag den Coach“ ist sichtbar. Seiten setzen es auf false, solange sie ganz oben stehen.

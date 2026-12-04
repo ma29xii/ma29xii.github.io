@@ -46,6 +46,34 @@ struct CoachView: View {
     @State private var keyConfigured = false
     private var hasKey: Bool { !hub.isSample && keyConfigured }
     private var online: Bool { hasKey && externalConsent }
+    @State private var showKeySheet = false
+    @State private var setupHinted = false
+    /// Hat die App überhaupt Gesundheitsdaten von dir? Sonst ist der nächste Schritt „Konto verbinden“.
+    private var hasData: Bool { hub.availability.recovery || hub.availability.strain || hub.today.sleep != nil }
+    private var setupStep: CoachSetup.Step { CoachSetup.step(hasKey: keyConfigured, isSample: hub.isSample, hasData: hasData) }
+
+    /// Schließt den Coach und öffnet danach Profil und Einstellungen, wo Konten verbunden werden.
+    private func connectAccount() {
+        dismiss()
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            // Direkt zu den Datenquellen (Google Health, Apple Health), dort wird das Konto verbunden.
+            app.profileDestination = .page(.sources, focus: SettingsID.google)
+            app.showProfile = true
+        }
+    }
+
+    /// Das Morgen-Briefing von heute, nur am Vormittag und nicht mit Beispieldaten.
+    private var briefingLines: [String]? {
+        guard CoachBriefing.enabled, !hub.isSample, (4..<13).contains(Calendar.forma.component(.hour, from: .now)) else { return nil }
+        let personal = CoachMemory.personal(hub: hub, sessions: sessions)
+        let ctx = context
+        let slept = hub.today.sleep?.asleep
+        return CoachBriefing.sentences(CoachBriefing.input(
+            personal: personal, for: .now,
+            recovery: ctx.recoveryAvailable ? ctx.scores.recovery : nil,
+            sleep: slept, trainedToday: ctx.trainedToday, routine: ctx.plannedRoutine))
+    }
 
     private var context: CoachEngine.Context {
         let planned = routines.min { ($0.lastUsed ?? .distantPast) < ($1.lastUsed ?? .distantPast) }
@@ -66,6 +94,10 @@ struct CoachView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Space.s3) {
                         if model.messages.isEmpty {
+                            if let lines = briefingLines {
+                                CoachBriefingCard(sentences: lines, onSpeak: { voice.speaker.speak(lines.joined(separator: " ")) })
+                            }
+                            CoachSetupCard(step: setupStep, onKey: { showKeySheet = true }, onAccount: connectAccount)
                             CoachStartPanel(context: context, isSample: hub.isSample, onAsk: send(_:),
                                             onMealPlan: { showMealPlan = true })
                         }
@@ -160,6 +192,9 @@ struct CoachView: View {
                 CoachHistorySheet(onOpen: openChat, onDelete: deleteChat, onNew: newChat, onShowFacts: { showFacts = true })
             }
             .sheet(isPresented: $showFacts) { CoachFactsSheet() }
+            .sheet(isPresented: $showKeySheet, onDismiss: { keyConfigured = CoachProviders.hasConfiguredKey }) {
+                NavigationStack { CoachKeyView() }
+            }
             // Gespeichert wird bei neuen Nachrichten und am Ende einer Antwort, nicht bei jedem Wort.
             .onChange(of: model.messages.count) { _, _ in saveChat() }
             .onChange(of: model.phase) { _, phase in
@@ -168,6 +203,10 @@ struct CoachView: View {
             }
             .onAppear {
                 keyConfigured = CoachProviders.hasConfiguredKey
+                if !hub.isSample {
+                    let personal = CoachMemory.personal(hub: hub, sessions: sessions)
+                    Task { await CoachBriefing.schedule(personal: personal) }
+                }
                 cameFrom = app.selectedTab
                 voice.onUtterance = { send($0) }
                 consumeReview()
@@ -493,6 +532,11 @@ struct CoachView: View {
         guard external else {
             var answer = CoachEngine.localAnswer(to: text, ctx)
             if !photos.isEmpty { answer = "Fotos sehe ich nur im Online-Coach. Hier kann ich nur zu deinen Werten antworten.\n\n" + answer }
+            // Einmal pro Chat: sagen, was fehlt, mit dem einen nächsten Schritt (keine tote Antwort).
+            if !setupHinted, let hint = CoachSetup.hint(setupStep) {
+                setupHinted = true
+                answer += "\n\n" + hint
+            }
             streamLocal(answer + (note.map { "\n\n" + $0 } ?? ""), to: question,
                         proof: CoachEvidence.lines(from: CoachEngine.contextSummary(ctx, for: text)))
             return

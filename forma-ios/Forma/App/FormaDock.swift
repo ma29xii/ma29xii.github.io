@@ -47,7 +47,9 @@ struct FormaDock: View {
     let onAction: (QuickAction) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
     @Namespace private var glass
+    private var highContrast: Bool { contrast == .increased }
 
     static let tabs: [(tab: AppTab, title: String, icon: String, id: String)] = [
         (.today, "Today", "circle.circle", "tab.today"),
@@ -76,6 +78,8 @@ struct FormaDock: View {
                 }
             }
         }
+        // Die Leiste hat feste Höhe: Die Schrift der Pille wächst bis „xxxLarge“, darüber bleibt sie dort stehen.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .frame(maxWidth: .infinity)
         .padding(.bottom, DockMetrics.bottomPadding)
         // Der Inset behält immer die Höhe mit Pille: Blendet sich die Pille beim Scrollen aus, ändert sich das Layout der Seiten nicht.
@@ -94,8 +98,9 @@ struct FormaDock: View {
                         .symbolVariant(isSelected ? .fill : .none)
                         .font(.system(size: DockMetrics.iconSize, weight: .medium))
                         .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textSecondary)
-                        .frame(width: DockMetrics.tabWidth, height: DockMetrics.tabHeight)
-                        .contentShape(Capsule())
+                        // Die Tippfläche ist so hoch wie die Kapsel (44 pt), nicht nur die helle Markierung.
+                        .frame(width: DockMetrics.tabWidth, height: DockMetrics.pillHeight)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.title)
@@ -105,12 +110,16 @@ struct FormaDock: View {
         }
         .background(alignment: .leading) {
             // Die helle Kapsel folgt dem gewählten Tab und gleitet beim Wischen mit.
-            Capsule().fill(Color.white.opacity(0.16))
-                .frame(width: DockMetrics.tabWidth, height: DockMetrics.tabHeight)
+            // Akzentton plus heller Rand: im dunklen wie im hellen Modus klar von der Glasfläche abgesetzt,
+            // bei „Kontrast erhöhen“ noch deutlicher. Das Glas der Kapsel selbst bleibt unverändert.
+            Capsule().fill(Theme.accent.opacity(highContrast ? 0.55 : 0.34))
+                .overlay { Capsule().strokeBorder(Color.primary.opacity(highContrast ? 0.85 : 0.32), lineWidth: highContrast ? 1.5 : 1) }
+                .frame(width: DockMetrics.tabWidth - 4, height: DockMetrics.tabHeight)
+                .frame(width: DockMetrics.tabWidth)
                 .offset(x: CGFloat(index(of: selected)) * DockMetrics.tabWidth)
                 .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.2), value: selected)
         }
-        .padding(DockMetrics.inset)
+        .padding(.horizontal, DockMetrics.inset)
         .frame(width: width, height: DockMetrics.pillHeight)
         .glassEffect(.regular.interactive(), in: .capsule)
         .glassEffectID("tabs", in: glass)
@@ -122,6 +131,7 @@ struct FormaDock: View {
                 })
         // VoiceOver: Wischen ersetzt durch „Nächster/Voriger Tab“ (die Tabs sind außerdem einzeln erreichbar).
         .accessibilityElement(children: .contain)
+        .accessibilityLabel("Navigation")
         .accessibilityAction(named: "Nächster Tab") { step(1) }
         .accessibilityAction(named: "Voriger Tab") { step(-1) }
     }
@@ -232,6 +242,8 @@ struct DockPlusLayer: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Schnellaktionen")
         .accessibilityAddTraits(.isModal)
+        // VoiceOver-Zweifingerwischen „Z“ schließt das Menü.
+        .accessibilityAction(.escape, close)
     }
 
     private func rows(shown: [QuickAction], day: NextActionRules.Day) -> some View {

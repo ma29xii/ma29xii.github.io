@@ -288,7 +288,6 @@ struct MorgenReglerKachel: View {
                     Text("Abend planen, Erholung vorhersagen").font(.formaCaption).foregroundStyle(Theme.textTertiary)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textQuaternary)
             }
             .contentShape(.rect)
         }

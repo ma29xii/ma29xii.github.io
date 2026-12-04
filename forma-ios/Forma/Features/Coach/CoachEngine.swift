@@ -148,6 +148,7 @@ enum CoachEngine {
     /// Lokale Antworten auf typische Fragen.
     static func localAnswer(to question: String, _ c: Context) -> String {
         let q = question.lowercased()
+        if MorningForecastText.isRequest(question) { return MorningForecastText.answer(c) }
         if WeekPlanText.isRequest(question) { return WeekPlanText.answer(c) }
         if DayReview.isRequest(question) { return DayReview.answer(c) }
         let s = c.scores
