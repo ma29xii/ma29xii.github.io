@@ -2,7 +2,7 @@ import XCTest
 @testable import Forma
 
 final class WakeAdvisorTests: XCTestCase {
-    private let day = Date(timeIntervalSince1970: 1_800_000_000 - 1_800_000_000 % 86_400)   // 00:00 UTC
+    private let day = Date(timeIntervalSince1970: 1_799_971_200)   // 00:00 UTC
     private func at(_ hour: Double) -> Date { day.addingTimeInterval(hour * 3600) }
     private let need = 8.0 * 3600
 
