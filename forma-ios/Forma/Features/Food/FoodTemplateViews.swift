@@ -16,7 +16,7 @@ struct FoodTemplateSheet: View {
         NavigationStack {
             List {
                 if templates.isEmpty {
-                    Text("Halte eine Mahlzeit gedrückt und wähle „Als Vorlage sichern“.")
+                    Text("Tippe bei einer Mahlzeit auf „…“ und wähle „Als Vorlage sichern“.")
                         .font(.formaBody)
                         .foregroundStyle(Theme.textSecondary)
                         .listRowBackground(Theme.card)

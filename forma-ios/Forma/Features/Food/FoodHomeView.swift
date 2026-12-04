@@ -82,7 +82,10 @@ private struct FoodHomeContent: View {
     @State private var savingTemplate: FoodMeal?
     @State private var templateName = ""
     @State private var barsVisible = false
+    @Query(FoodTrainingContext.routineDescriptor) private var routines: [Routine]
+    @State private var training = FoodTrainingContext()
     @State private var shortContent = false
+    @State private var nothingToCopy: String?
     @State private var scroll = FoodScrollState()
     @State private var waterTaps = 0
     @State private var deleteError = false
@@ -126,6 +129,9 @@ private struct FoodHomeContent: View {
         // Eigene Ziele aus „Ziele“ gehen vor; sonst die berechneten aus Gewicht und Kalorienziel.
         let goals = FoodMacroGoals(protein: proteinGoal > 0 ? proteinGoal : current.proteinGrams,
                                    carbs: carbsGoal > 0 ? carbsGoal : current.carbGrams, fat: macroGoals.fat)
+        // Trainingsplan nur gelesen: am Trainingstag steigt das Eiweiß-Ziel.
+        let trainingRoutine = training.routineName(on: day)
+        let proteinTarget = FoodTrainingLink.protein(base: goals.protein, isTrainingDay: trainingRoutine != nil)
         let plannedEntries = planned.compactMap { $0.entry }.filter { !$0.logged }
         let mealRows: [(meal: FoodMeal, row: FoodMealRow)] = entries.map {
             (meal: $0.meal, row: FoodMealRow(id: Self.entryID($0), title: $0.name, kcal: $0.energy, isPlanned: false,
@@ -144,10 +150,11 @@ private struct FoodHomeContent: View {
             VStack(spacing: Space.s4) {
                 if hub.isSample { SampleDataBadge() }
                 // Der Plan steht vorn; Kalorien und Eiweiß sind eine ruhige Zeile darunter.
-                FoodPlanHeader(plannedNames: plannedEntries.map { $0.product.name }, open: { route = $0 })
+                FoodPlanHeader(plannedNames: plannedEntries.map { $0.product.name },
+                               trainingTitle: trainingRoutine.map(FoodTrainingLink.title(routine:)), open: { route = $0 })
                 Button { route = .goals } label: {
                     FoodDayBrief(energy: FoodSum(entries.map(\.energy)), target: target,
-                                 protein: FoodSum(entries.map(\.protein)), proteinGoal: goals.protein)
+                                 protein: FoodSum(entries.map(\.protein)), proteinGoal: proteinTarget)
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Öffnet die Ziele")
@@ -169,16 +176,10 @@ private struct FoodHomeContent: View {
                 .foodRow()
 
             ForEach(sections) { section in
-                FoodMealHeader(section: section) { addRequest = FoodAddRequest(meal: section.meal) }
-                    .contextMenu {
-                        Button { copyMeal(section.meal) } label: { Label("Von gestern übernehmen", systemImage: "doc.on.doc") }
-                        Button { templateMeal = section.meal } label: { Label("Vorlage einfügen", systemImage: "square.stack") }
-                        if entries.contains(where: { $0.meal == section.meal }) {
-                            Button { templateName = ""; savingTemplate = section.meal } label: {
-                                Label("Als Vorlage sichern", systemImage: "square.and.arrow.down")
-                            }
-                        }
-                    }
+                FoodMealHeader(section: section, add: { addRequest = FoodAddRequest(meal: section.meal) }) {
+                    mealActions(section.meal)
+                }
+                    .contextMenu { mealActions(section.meal) }
                     .foodRow(top: Space.s5, bottom: Space.s1)
                 if section.rows.isEmpty {
                     HStack(spacing: Space.s3) {
@@ -244,6 +245,8 @@ private struct FoodHomeContent: View {
             }
         }
         .onDisappear { app.coachPillVisible = true }
+        .onAppear { training = FoodTrainingContext.load(routines: routines) }
+        .onChange(of: routines.count) { _, _ in training = FoodTrainingContext.load(routines: routines) }
         // Tipp auf die Einkaufs-Erinnerung öffnet die Liste.
         .onChange(of: FoodShoppingRoute.shared.requested, initial: true) { _, requested in
             guard requested else { return }
@@ -289,6 +292,12 @@ private struct FoodHomeContent: View {
             TextField("Name", text: $templateName)
             Button("Sichern") { if let meal = savingTemplate { saveTemplate(meal) } }
             Button("Abbrechen", role: .cancel) {}
+        }
+        .alert("Gestern war nichts eingetragen", isPresented: Binding(get: { nothingToCopy != nil },
+                                                                      set: { if !$0 { nothingToCopy = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Bei \(nothingToCopy ?? "dieser Mahlzeit") gibt es nichts zu übernehmen.")
         }
         .alert("Eintrag konnte nicht gelöscht werden", isPresented: $deleteError) {
             Button("OK", role: .cancel) {}
@@ -388,6 +397,17 @@ private struct FoodHomeContent: View {
     }
 
     /// Standard bei Yazio und MyFitnessPal: die gleiche Mahlzeit von gestern noch einmal eintragen.
+    /// Aktionen einer Mahlzeit: im „…“-Menü des Kopfes und weiterhin per Langdruck.
+    @ViewBuilder private func mealActions(_ meal: FoodMeal) -> some View {
+        Button { copyMeal(meal) } label: { Label("Von gestern übernehmen", systemImage: "doc.on.doc") }
+        Button { templateMeal = meal } label: { Label("Vorlage einfügen", systemImage: "square.stack") }
+        if entries.contains(where: { $0.meal == meal }) {
+            Button { templateName = ""; savingTemplate = meal } label: {
+                Label("Als Vorlage sichern", systemImage: "square.and.arrow.down")
+            }
+        }
+    }
+
     private func copyMeal(_ meal: FoodMeal) {
         let from = day.adding(days: -1)
         let end = day
@@ -396,7 +416,7 @@ private struct FoodHomeContent: View {
                                                     sortBy: [SortDescriptor(\.date)])
         do {
             let previous = try context.fetch(descriptor)
-            guard !previous.isEmpty else { return }
+            guard !previous.isEmpty else { nothingToCopy = meal.title; return }
             try FoodEntry.saveChange(in: context) {
                 for entry in previous { context.insert(FoodEntry(repeating: entry, at: FoodLogDate.timestamp(day: day))) }
             }

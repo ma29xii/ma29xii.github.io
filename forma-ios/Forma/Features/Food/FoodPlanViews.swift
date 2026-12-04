@@ -65,6 +65,8 @@ private struct FoodPlanContent: View {
     @Environment(\.modelContext) private var context
     @Environment(DataHub.self) private var hub: DataHub?
     @Query private var items: [FoodPlanItem]
+    @Query(FoodTrainingContext.routineDescriptor) private var routines: [Routine]
+    @State private var training = FoodTrainingContext()
     @AppStorage(MealPlanSettings.mealsKey) private var mealsPerDay = MealPlanSettings.defaultMeals
     @AppStorage(CoachProviders.consentKey) private var externalConsent = false
     @AppStorage("forma.birthYear") private var birthYear = 0
@@ -81,6 +83,7 @@ private struct FoodPlanContent: View {
     @State private var pendingJob: PlanJob?
     @State private var autostarted = false
     @State private var showGuide = false
+    @State private var showLeftovers = false
 
     init(planTomorrow: Bool, startInShopping: Bool = false) {
         self.planTomorrow = planTomorrow
@@ -117,6 +120,7 @@ private struct FoodPlanContent: View {
             FoodPlanAddView(day: target.day)
         }
         .sheet(isPresented: $showGuide) { FoodShoppingGuide() }
+        .sheet(isPresented: $showLeftovers) { FoodLeftoversView() }
         .alert("Das hat nicht geklappt", isPresented: $saveError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -136,6 +140,8 @@ private struct FoodPlanContent: View {
         } message: {
             Text("Gesendet werden nur dein Kalorien- und Makroziel, die Zahl der Mahlzeiten und Namen schon geplanter Gerichte. Keine Messwerte, keine Fotos.")
         }
+        .onAppear { training = FoodTrainingContext.load(routines: routines) }
+        .onChange(of: routines.count) { _, _ in training = FoodTrainingContext.load(routines: routines) }
         .task {
             guard planTomorrow, !autostarted else { return }
             autostarted = true
@@ -143,6 +149,11 @@ private struct FoodPlanContent: View {
             start(.create(start: tomorrow, days: 1))
         }
     }
+
+    // MARK: Training
+
+    /// Geplante Einheit an einem Tag (nur gelesen aus dem Trainingsplan), sonst `nil`.
+    private func trainingName(on day: Date) -> String? { training.routineName(on: day) }
 
     // MARK: Coach
 
@@ -172,7 +183,11 @@ private struct FoodPlanContent: View {
         let carbs = carbsGoal > 0 ? carbsGoal : goal.carbGrams
         switch job {
         case let .create(start, days):
-            let request = MealPlanRequest(days: days, meals: meals, kcal: target, protein: protein, carbs: carbs)
+            var request = MealPlanRequest(days: days, meals: meals, kcal: target, protein: protein, carbs: carbs)
+            // Trainingstage bekommen mehr Eiweiß.
+            request.proteinByDay = FoodPlanLogic.days(from: start, count: days).map {
+                FoodTrainingLink.protein(base: protein, isTrainingDay: trainingName(on: $0) != nil)
+            }
             let result = await MealPlanLogic.plan(request, online: online)
             do {
                 try MealPlanStore.apply(result.days, from: start, meals: meals, existing: items, in: context)
@@ -229,6 +244,13 @@ private struct FoodPlanContent: View {
         let now = Date.now
         let overdue = FoodPlanLogic.overdue(entries, today: now)
         coachSection
+        Section {
+            Button { showLeftovers = true } label: {
+                Label("Reste verwerten", systemImage: "refrigerator").frame(minHeight: 44)
+            }
+            .accessibilityIdentifier("plan.leftovers")
+        }
+        .listRowBackground(Theme.card)
         if !overdue.isEmpty {
             Section {
                 ForEach(overdue) { entry in row(entry, showDay: true) }
@@ -267,8 +289,8 @@ private struct FoodPlanContent: View {
                 HStack {
                     Text(FoodPlanText.dayTitle(day, now: now)).formaLabelStyle()
                     Spacer()
-                    if !dayEntries.isEmpty {
-                        Text(FoodPlanText.energy(FoodPlanLogic.summary(of: dayEntries)))
+                    if let routine = trainingName(on: day) {
+                        Label(FoodTrainingLink.title(routine: routine), systemImage: "dumbbell")
                             .font(.formaCaption)
                             .foregroundStyle(Theme.textSecondary)
                     }
@@ -278,13 +300,20 @@ private struct FoodPlanContent: View {
         }
     }
 
+    /// Die Mahlzeit direkt nach dem Training an einem Trainingstag.
+    private func afterTraining(_ entry: FoodPlanEntry) -> Bool {
+        !entry.logged && trainingName(on: entry.day) != nil
+            && entry.meal == FoodTrainingLink.postTrainingMeal(meals: MealPlanSettings.clamp(mealsPerDay))
+    }
+
     private func row(_ entry: FoodPlanEntry, showDay: Bool) -> some View {
         let now = Date.now
         let isCoach = !entry.logged && MealPlanLogic.isCoachDish(entry.product)
         return HStack(spacing: Space.s3) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.product.name).font(.formaRowTitle).lineLimit(2)
-                Text((showDay ? FoodPlanText.dayTitle(entry.day, now: now) + " · " : "") + FoodPlanText.detail(for: entry))
+                Text((showDay ? FoodPlanText.dayTitle(entry.day, now: now) + " · " : "") + FoodPlanText.detail(for: entry)
+                     + (afterTraining(entry) ? " · nach dem Training" : ""))
                     .font(.formaCaption)
                     .foregroundStyle(Theme.textSecondary)
                 if isCoach, let ingredients = entry.product.brand {
@@ -318,8 +347,8 @@ private struct FoodPlanContent: View {
                     .controlSize(.small)
                     .accessibilityLabel("\(entry.product.name) ins Tagebuch eintragen")
                     .accessibilityIdentifier("plan.log")
-            } else if let kcal = entry.kcal {
-                Text(FoodText.number(kcal) + " kcal").font(.formaValue).foregroundStyle(Theme.textSecondary)
+            } else if let protein = entry.nutrients?.values[.protein], protein.isFinite, protein > 0 {
+                Text(FoodText.number(protein) + " g Eiweiß").font(.formaValue).foregroundStyle(Theme.textSecondary)
             }
         }
         .frame(minHeight: 44)
@@ -379,7 +408,7 @@ private struct FoodPlanContent: View {
             }
             .listRowBackground(Theme.card)
         }
-        let shareText = FoodPlanLogic.shoppingText(lines)
+        let shareText = FoodShoppingShare.text(lines)
         if !shareText.isEmpty {
             Section {
                 ShareLink(item: shareText) {
@@ -613,9 +642,9 @@ private struct FoodPlanAmountView: View {
                 }
                 .frame(minHeight: 44)
                 HStack {
-                    Text("Energie")
+                    Text("Eiweiß")
                     Spacer()
-                    Text(nutrients?.values[.energy].map { FoodText.number($0) + " kcal" } ?? "–")
+                    Text(nutrients?.values[.protein].map { FoodText.number($0) + " g" } ?? "–")
                         .foregroundStyle(Theme.textSecondary)
                 }
                 .frame(minHeight: 44)
@@ -654,56 +683,6 @@ private struct FoodPlanAmountView: View {
             onSaved()
         } catch {
             saveError = true
-        }
-    }
-}
-
-// MARK: - Karte fürs Tagebuch
-
-/// „Für heute geplant“ mit einem Tipp ins Tagebuch. Zeigt sich nur, wenn für heute noch Einträge offen sind.
-/// Zum Einbinden oben im Tagebuch.
-struct FoodPlanTodayCard: View {
-    @Environment(\.modelContext) private var context
-    @Query private var items: [FoodPlanItem]
-    @State private var saveError = false
-
-    init() {
-        let start = Calendar.forma.startOfDay(for: .now)
-        let end = Calendar.forma.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
-        _items = Query(filter: #Predicate<FoodPlanItem> { $0.day >= start && $0.day < end },
-                       sort: \FoodPlanItem.createdAt)
-    }
-
-    var body: some View {
-        let open = items.filter { $0.loggedAt == nil }
-        if !open.isEmpty {
-            let entries = open.compactMap { $0.entry }
-            let summary = FoodPlanLogic.summary(of: entries)
-            VStack(alignment: .leading, spacing: Space.s3) {
-                HStack {
-                    Text("Für heute geplant").formaLabelStyle()
-                    Spacer()
-                    Text(FoodPlanText.energy(summary)).font(.formaCaption).foregroundStyle(Theme.textSecondary)
-                }
-                Text(entries.prefix(3).map { $0.product.name }.joined(separator: ", ") + (entries.count > 3 ? " und \(entries.count - 3) weitere" : ""))
-                    .font(.formaBody)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button {
-                    do { try FoodPlanStore.log(open, in: context) } catch { saveError = true }
-                } label: {
-                    Text(open.count == 1 ? "Eintragen" : "Alles eintragen (\(open.count))")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.glassProminent)
-                .accessibilityIdentifier("plan.today.logAll")
-            }
-            .padding(Space.s4)
-            .background(Theme.card, in: .rect(cornerRadius: Radius.plate))
-            .alert("Das hat nicht geklappt", isPresented: $saveError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Der Plan konnte nicht ins Tagebuch übernommen werden. Versuch es noch einmal.")
-            }
         }
     }
 }

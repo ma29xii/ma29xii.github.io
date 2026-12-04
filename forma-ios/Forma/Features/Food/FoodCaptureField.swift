@@ -9,6 +9,7 @@ enum FoodCaptureMethod: String, Identifiable {
 /// Das eine Erfassen-Feld unten: Tippen auf den Text sucht, Kamera und Barcode sind je ein Symbol.
 struct FoodCaptureField: View {
     let choose: (FoodCaptureMethod) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 0) {
@@ -16,8 +17,8 @@ struct FoodCaptureField: View {
                 Text("Was hast du gegessen?")
                     .font(.system(.body, design: .rounded, weight: .medium))
                     .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.7)
                     .padding(.leading, Space.s4)
                     .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
                     .contentShape(Rectangle())

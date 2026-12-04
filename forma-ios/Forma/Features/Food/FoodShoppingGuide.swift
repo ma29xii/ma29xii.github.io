@@ -31,6 +31,7 @@ struct FoodShoppingGuide: View {
     @Query private var items: [FoodPlanItem]
     @State private var index: Int?
     @State private var saveError = false
+    @ScaledMetric(relativeTo: .title2) private var checkSize: CGFloat = 26
 
     init() {
         let from = Calendar.forma.date(byAdding: .day, value: -7, to: Calendar.forma.startOfDay(for: .now)) ?? .distantPast
@@ -95,7 +96,7 @@ struct FoodShoppingGuide: View {
         Button { toggle(line) } label: {
             HStack(spacing: Space.s3) {
                 Image(systemName: line.bought ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 26))
+                    .font(.system(size: checkSize))
                     .foregroundStyle(line.bought ? Theme.accent : Theme.textTertiary)
                     .accessibilityHidden(true)
                 Text(line.name)

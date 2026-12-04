@@ -2,31 +2,56 @@ import SwiftUI
 import UIKit
 
 /// Kopfzeile einer Mahlzeit: Name, getrennt „erfasst“ und „geplant“, und ein „+“ direkt an der Mahlzeit.
-struct FoodMealHeader: View {
+struct FoodMealHeader<MenuContent: View>: View {
     let section: FoodMealSection
     let add: () -> Void
+    /// Weitere Aktionen der Mahlzeit (von gestern übernehmen, Vorlagen), sichtbar als „…“-Knopf statt nur per Langdruck.
+    @ViewBuilder let menu: () -> MenuContent
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let logged = section.logged
         let planned = section.planned
         let hasPlan = section.rows.contains(where: \.isPlanned)
-        HStack(alignment: .center, spacing: Space.s3) {
+        // Bei sehr großer Schrift rutschen die Knöpfe unter den Namen, statt den Text zu quetschen.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s3))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Space.s3))
+        layout {
             VStack(alignment: .leading, spacing: Space.s1) {
                 Text(section.title)
                     .font(.formaHeadline)
                     .accessibilityAddTraits(.isHeader)
-                HStack(spacing: Space.s2) {
-                    Text("\(FoodDayHero.text(logged, shown: logged.known)) kcal erfasst")
-                        .foregroundStyle(Theme.textSecondary)
-                    if hasPlan {
-                        Text("\(FoodDayHero.text(planned, shown: planned.known)) kcal geplant")
-                            .foregroundStyle(Theme.textTertiary)
+                // Kalorien sind Nebensache: nur zeigen, wenn es etwas zu zeigen gibt.
+                if logged.known > 0 || hasPlan {
+                    HStack(spacing: Space.s2) {
+                        if logged.known > 0 {
+                            Text("\(FoodDayHero.text(logged, shown: logged.known)) kcal")
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        if hasPlan {
+                            Text("\(FoodDayHero.text(planned, shown: planned.known)) kcal geplant")
+                                .foregroundStyle(Theme.textTertiary)
+                        }
                     }
+                    .font(.formaCaption.monospacedDigit())
+                    .lineLimit(2)
                 }
-                .font(.formaBody.monospacedDigit())
-                .lineLimit(2)
             }
             Spacer(minLength: Space.s2)
+            HStack(spacing: Space.s2) {
+            Menu {
+                menu()
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .accessibilityLabel("Weitere Aktionen für \(section.title)")
+            .accessibilityIdentifier("food.more." + section.meal.rawValue)
             Button(action: add) {
                 Image(systemName: "plus")
                     .font(.system(size: 17, weight: .semibold))
@@ -36,6 +61,7 @@ struct FoodMealHeader: View {
             .buttonBorderShape(.circle)
             .accessibilityLabel("Zu \(section.title) hinzufügen")
             .accessibilityIdentifier("food.add." + section.meal.rawValue)
+            }
         }
         .accessibilityElement(children: .contain)
     }

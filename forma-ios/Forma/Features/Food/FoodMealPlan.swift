@@ -43,6 +43,8 @@ struct MealPlanRequest: Equatable, Sendable {
     var carbs: Double
     /// Namen, die nicht wiederkehren sollen (bereits geplant oder gerade ersetzt).
     var avoid: [String] = []
+    /// Eiweißziel je Tag (z. B. höher an Trainingstagen); fehlt der Wert, gilt `protein`.
+    var proteinByDay: [Double] = []
 }
 
 enum MealPlanLogic {
@@ -275,7 +277,8 @@ enum MealPlanLogic {
                                             maySend: { CoachProviders.allowsExternalData() }) {
             return (days, true)
         }
-        return (fallbackPlan(request), false)
+        // Lokal plant das Eiweiß-Ziel; ohne gültiges Ziel gilt der kcal-Rückfall (siehe FoodProteinPlanner).
+        return (FoodProteinPlanner.plan(request), false)
     }
 
     // MARK: Plan-Einträge
