@@ -25,22 +25,36 @@ enum TimeCapsule {
     /// Abstände in Tagen und Namen.
     static let spruenge: [(tage: Int, name: String)] = [(30, "vor 1 Monat"), (91, "vor 3 Monaten"), (365, "vor 1 Jahr")]
 
-    /// Findet je Sprung den Tag mit Werten, der höchstens `toleranz` Tage vom Zieldatum entfernt ist.
-    static func zeilen(heute: CapsuleDay, historie: [CapsuleDay], toleranz: Int = 3, calendar: Calendar = .current) -> [Zeile] {
+    /// Mindestens so viele Messtage im Fenster, sonst gibt es für den Wert keine Zeile.
+    static let mindestWerte = 3
+    /// Ruhepuls und HRV schwanken von Tag zu Tag stark: erst eine Änderung ab diesen Schwellen gilt als besser oder schlechter.
+    static let schwelleRuhepuls = 2.0
+    static let schwelleHRVAnteil = 0.10
+
+    /// Vergleicht das 7-Tage-Mittel bis heute mit dem 7-Tage-Mittel um das Zieldatum (± 3 Tage). Einzeltage wären Rauschen.
+    static func zeilen(heute: CapsuleDay, historie: [CapsuleDay], calendar: Calendar = .current) -> [Zeile] {
+        func mittel(_ tage: [CapsuleDay], _ wert: KeyPath<CapsuleDay, Double?>, von: Date, bis: Date) -> Double? {
+            let werte = tage.filter { $0.date >= von && $0.date <= bis }.compactMap { $0[keyPath: wert] }
+            return werte.count >= mindestWerte ? werte.reduce(0, +) / Double(werte.count) : nil
+        }
+        let alle = historie + [heute]
+        guard let jetztVon = calendar.date(byAdding: .day, value: -6, to: heute.date) else { return [] }
         var out: [Zeile] = []
         for s in spruenge {
-            guard let ziel = calendar.date(byAdding: .day, value: -s.tage, to: heute.date) else { continue }
-            let nah = historie
-                .filter { abs(calendar.dateComponents([.day], from: ziel, to: $0.date).day ?? .max) <= toleranz }
-                .min { abs($0.date.timeIntervalSince(ziel)) < abs($1.date.timeIntervalSince(ziel)) }
-            guard let alt = nah else { continue }
-            if let a = alt.restingHR, let h = heute.restingHR {
-                out.append(Zeile(vergleich: s.name, name: "Ruhepuls", damals: a, heute: h, einheit: "bpm", besser: h < a))
+            guard let ziel = calendar.date(byAdding: .day, value: -s.tage, to: heute.date),
+                  let von = calendar.date(byAdding: .day, value: -3, to: ziel),
+                  let bis = calendar.date(byAdding: .day, value: 4, to: ziel) else { continue }   // bis exklusive Folgetag-Beginn
+            func damals(_ wert: KeyPath<CapsuleDay, Double?>) -> Double? { mittel(historie, wert, von: von, bis: bis.addingTimeInterval(-1)) }
+            func jetzt(_ wert: KeyPath<CapsuleDay, Double?>) -> Double? { mittel(alle, wert, von: jetztVon, bis: heute.date.addingTimeInterval(86_399)) }
+            if let a = damals(\.restingHR), let h = jetzt(\.restingHR) {
+                let besser: Bool? = abs(h - a) >= schwelleRuhepuls ? h < a : nil
+                out.append(Zeile(vergleich: s.name, name: "Ruhepuls", damals: a, heute: h, einheit: "bpm", besser: besser))
             }
-            if let a = alt.hrv, let h = heute.hrv {
-                out.append(Zeile(vergleich: s.name, name: "HRV", damals: a, heute: h, einheit: "ms", besser: h > a))
+            if let a = damals(\.hrv), let h = jetzt(\.hrv) {
+                let besser: Bool? = a > 0 && abs(h - a) / a >= schwelleHRVAnteil ? h > a : nil
+                out.append(Zeile(vergleich: s.name, name: "HRV", damals: a, heute: h, einheit: "ms", besser: besser))
             }
-            if let a = alt.weightKg, let h = heute.weightKg {
+            if let a = damals(\.weightKg), let h = jetzt(\.weightKg) {
                 out.append(Zeile(vergleich: s.name, name: "Gewicht", damals: a, heute: h, einheit: "kg", besser: nil))
             }
         }

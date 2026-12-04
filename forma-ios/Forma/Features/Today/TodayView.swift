@@ -9,8 +9,6 @@ struct TodayView: View {
     @State private var ringEntrance = 0
     /// Kopf ist aus dem Bild gescrollt: die kleine Leiste mit den drei Werten erscheint.
     @State private var showsCompact = false
-    /// Eingabe für den Morgen-Regler, solange sein Blatt offen ist.
-    @State private var dialInput: MorgenReglerEingabe?
     @State private var briefing: MorningBriefing?
     /// Gemessene Breite des Kopfs; der Recovery-Bogen richtet sich danach.
     @State private var headerWidth: CGFloat = 358
@@ -53,9 +51,6 @@ struct TodayView: View {
             if MorningBriefing.shouldOpen(at: now, shownDay: shown) {
                 briefing = MorningBriefing(day: now.startOfDay)
             }
-        }
-        .sheet(isPresented: Binding(get: { dialInput != nil }, set: { if !$0 { dialInput = nil } })) {
-            if let dialInput { NavigationStack { MorgenReglerView(eingabe: dialInput) } }
         }
         .fullScreenCover(item: $briefing) { briefing in
             MorningBriefingStory(day: briefing.day)
@@ -251,9 +246,7 @@ struct TodayView: View {
         case .bodyWeather:
             return AnyView(BodyWeatherTile(wetter: TodayWeather.make(snapshot: snapshot, stress: signals.stress)))
         case .morningDial:
-            let input = MorgenReglerEingabe(heute: snapshot.day, historie: snapshot.history)
-            return AnyView(DashboardCard { MorgenReglerKachel(eingabe: input) { dialInput = input }.cardPadding() }
-                .accessibilityIdentifier("today.morningdial"))
+            return AnyView(MorningDialTile())
         case .illness:
             // Nur mit genug Nächten; die Karte nennt Stufe, Sicherheit und mögliche harmlose Gründe.
             guard let assessment = IllnessAssessment.current(day: snapshot.day, history: snapshot.history) else {

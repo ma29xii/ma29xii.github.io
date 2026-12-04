@@ -24,10 +24,13 @@ enum HelpAnalysis {
         var differenz: Double { mittelMit - mittelOhne }
     }
 
-    static let mindestTage = 5
+    /// Mindestens so viele Tage je Gruppe (mit und ohne). Aufeinanderfolgende Tage sind nicht unabhängig, darum nicht weniger.
+    static let mindestTage = 10
+    /// Mindestgröße des Unterschieds in Standardabweichungen (gegen winzige, aber „signifikante“ Effekte).
+    static let mindestEffekt = 0.5
 
-    /// Schwelle für |t|: 2,0 bei einem Tag, mehr bei vielen Tags (gegen Zufallstreffer), höchstens 3,5.
-    static func schwelle(anzahlTags: Int) -> Double { min(3.5, 2.0 + 0.25 * Double(max(0, anzahlTags - 1))) }
+    /// Schwelle für |t|: 2,6 bei einem Tag, mehr bei vielen Tags (gegen Zufallstreffer), höchstens 3,5.
+    static func schwelle(anzahlTags: Int) -> Double { min(3.5, 2.6 + 0.25 * Double(max(0, anzahlTags - 1))) }
 
     /// `hoeherIstBesser`: true bei HRV und Schlaf, false bei Ruhepuls.
     static func auswerten(tage: [HelpDay], hoeherIstBesser: Bool = true) -> [Befund] {
@@ -42,9 +45,15 @@ enum HelpAnalysis {
             }
             let se = sqrt(varianz(a) / Double(a.count) + varianz(b) / Double(b.count))
             let diff = mittel(a) - mittel(b)
-            let t = se < 1e-9 ? (abs(diff) < 1e-9 ? 0 : (diff > 0 ? 99 : -99)) : diff / se
+            // Ohne Streuung (identische Werte) ist kein Urteil möglich: „unklar“, nicht „hilft“.
+            guard se >= 1e-9 else {
+                return Befund(tag: tag, mit: a.count, ohne: b.count, mittelMit: mittel(a), mittelOhne: mittel(b), t: 0, urteil: .unklar)
+            }
+            let t = diff / se
+            let gepoolt = sqrt((varianz(a) + varianz(b)) / 2)
+            let effekt = gepoolt < 1e-9 ? 0 : abs(diff) / gepoolt
             let urteil: Urteil
-            if abs(t) < grenze { urteil = .unklar }
+            if abs(t) < grenze || effekt < mindestEffekt { urteil = .unklar }
             else if (t > 0) == hoeherIstBesser { urteil = .hilft }
             else { urteil = .schadet }
             return Befund(tag: tag, mit: a.count, ohne: b.count, mittelMit: mittel(a), mittelOhne: mittel(b), t: t, urteil: urteil)
@@ -70,7 +79,7 @@ struct HelpAnalysisCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Was hat wirklich geholfen?", systemImage: "checkmark.seal.fill").font(.headline)
+            Label("Was könnte geholfen haben?", systemImage: "checkmark.seal.fill").font(.headline)
             ForEach(befunde.prefix(5)) { b in
                 HStack(spacing: 10) {
                     Image(systemName: symbol(b.urteil)).foregroundStyle(farbe(b.urteil)).frame(width: 24)

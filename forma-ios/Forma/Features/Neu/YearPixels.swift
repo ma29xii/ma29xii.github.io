@@ -52,6 +52,45 @@ enum YearPixels {
         return (Int(p.x / (size.width / CGFloat(wochen))), Int(p.y / (size.height / 7)))
     }
 
+    /// Fünf Stufen nach Quantilen der eigenen Werte (Gewitter-Wetter wäre bei Mittelwerten praktisch nie zu sehen).
+    /// Liefert die vier Schnittpunkte; leer unter 5 Werten.
+    static func schwellen(_ zellen: [Zelle]) -> [Double] {
+        let werte = zellen.compactMap(\.score).sorted()
+        guard werte.count >= 5 else { return [] }
+        return [0.2, 0.4, 0.6, 0.8].map { p in werte[min(werte.count - 1, Int(Double(werte.count) * p))] }
+    }
+
+    /// 0 (niedrigste Stufe) bis 4; `nil` ohne Wert oder ohne Schwellen.
+    static func stufe(_ score: Double?, schwellen: [Double]) -> Int? {
+        guard let score, schwellen.count == 4 else { return nil }
+        return schwellen.filter { score >= $0 }.count
+    }
+
+    static let stufenNamen = ["sehr niedrig", "niedrig", "mittel", "hoch", "sehr hoch"]
+
+    /// Eine Zeile je Monat für VoiceOver: Monat, Tage mit Wert, Mittel.
+    struct Monat: Sendable, Equatable, Identifiable {
+        let start: Date
+        let tageMitWert: Int
+        let mittel: Double?
+        var id: Date { start }
+    }
+
+    static func monate(_ zellen: [Zelle], calendar: Calendar) -> [Monat] {
+        let gruppen = Dictionary(grouping: zellen) { calendar.dateInterval(of: .month, for: $0.date)?.start ?? $0.date }
+        return gruppen.keys.sorted().map { start in
+            let werte = (gruppen[start] ?? []).compactMap(\.score)
+            return Monat(start: start, tageMitWert: werte.count,
+                         mittel: werte.isEmpty ? nil : werte.reduce(0, +) / Double(werte.count))
+        }
+    }
+
+    /// Eine Farbfamilie in fünf Helligkeiten: auch ohne Farbsehen unterscheidbar (Helligkeit statt Farbton).
+    static func farbe(stufe: Int?) -> Color {
+        guard let stufe else { return Theme.textQuaternary.opacity(0.35) }
+        return Theme.accent.opacity(0.18 + 0.82 * Double(stufe) / 4)
+    }
+
     static func farbe(_ w: BodyWeather?) -> Color {
         switch w {
         case .klar: .cyan

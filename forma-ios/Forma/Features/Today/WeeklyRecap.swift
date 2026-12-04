@@ -5,8 +5,6 @@ struct WeeklyRecapLink: View {
     let period: WeeklyInsight.Period
     @Environment(DataHub.self) private var hub
     @State private var open = false
-    @State private var storySlides: [StorySlide] = []
-    @State private var showsStory = false
 
     var body: some View {
         let rows = WeeklyInsight.rows(period: period, history: InsightHistory(hub.dashboardHistory(recent: hub.days)))
@@ -65,36 +63,7 @@ struct WeeklyRecapLink: View {
         .fullScreenCover(isPresented: $open) {
             WeeklyRecapStory(rows: rows, dayCount: period.dayCount)
         }
-        storyButton(period: period, today: today)
-        }
-        .fullScreenCover(isPresented: $showsStory) {
-            WeekStoryView(slides: storySlides) { showsStory = false }
-        }
-    }
-
-    /// Kleiner Einstieg unter dem Rückblick: die Woche als Folien zum Durchtippen.
-    @ViewBuilder private func storyButton(period: WeeklyInsight.Period, today: Date) -> some View {
-        let days = (0..<period.dayCount).map { offset -> StoryDay in
-            let date = period.currentStart.adding(days: offset)
-            let snapshot = hub.dashboardDay(on: date, today: today)
-            return StoryDay(date: date, sleepHours: snapshot.day.sleep.map { $0.asleep / 3600 },
-                            steps: snapshot.day.steps.map { Int($0) }, trained: !snapshot.day.workouts.isEmpty,
-                            recovery: snapshot.recovery.map(Double.init))
-        }
-        let slides = WeekStory.slides(tage: days, calendar: .forma)
-        if !slides.isEmpty {
-            Button {
-                storySlides = slides
-                showsStory = true
-            } label: {
-                Label("Als Story ansehen", systemImage: "play.rectangle")
-                    .font(.formaCaptionStrong)
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("today.weekly.story")
+        WeekStoryButton(start: period.currentStart, count: period.dayCount)
         }
     }
 

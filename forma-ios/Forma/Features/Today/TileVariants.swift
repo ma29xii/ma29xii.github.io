@@ -376,6 +376,8 @@ struct PeriodReviewTile: View {
             .frame(minHeight: 44)
             .accessibilityIdentifier("today.review.span")
             PeriodReviewCard(span: span).id(span)
+            // Immer erreichbar, nicht nur im Fenster Sonntagabend bis Montagmittag: die letzten sieben Tage.
+            WeekStoryButton(start: Date.now.startOfDay.adding(days: -6), count: 7)
         }
         .accessibilityIdentifier("today.review")
     }

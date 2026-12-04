@@ -27,6 +27,7 @@ enum WeekStory {
     static func slides(tage: [StoryDay], calendar: Calendar) -> [StorySlide] {
         guard tage.count >= mindestTage else { return [] }
         var out: [StorySlide] = []
+        func stunden(_ h: Double) -> String { h.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "de_DE"))) }
         func wochentag(_ d: Date) -> String { d.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "de_DE"))) }
         func neu(_ symbol: String, _ titel: String, _ gross: String, _ unter: String, _ w: BodyWeather) {
             out.append(StorySlide(id: out.count, symbol: symbol, titel: titel, gross: gross, unterzeile: unter, wetter: w))
@@ -35,8 +36,8 @@ enum WeekStory {
         let schlaf = tage.compactMap { t in t.sleepHours.map { (t.date, $0) } }
         if schlaf.count >= 2, let beste = schlaf.max(by: { $0.1 < $1.1 }) {
             let schnitt = schlaf.map(\.1).reduce(0, +) / Double(schlaf.count)
-            neu("bed.double.fill", "Schlaf", String(format: "%.1f h", schnitt),
-                "im Schnitt. Beste Nacht: \(wochentag(beste.0)) mit \(String(format: "%.1f", beste.1)) h.",
+            neu("bed.double.fill", "Schlaf", "\(stunden(schnitt)) h",
+                "im Schnitt. Beste Nacht: \(wochentag(beste.0)) mit \(stunden(beste.1)) h.",
                 schnitt >= 7.5 ? .klar : (schnitt >= 6.5 ? .heiter : .wolkig))
         }
         let schritte = tage.compactMap { t in t.steps.map { (t.date, $0) } }
@@ -83,6 +84,9 @@ struct WeekStoryView: View {
         if let slide = slides[safe: index] {
             ZStack {
                 LinearGradient(colors: [slide.wetter.farben[0], slide.wetter.farben[4]], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+                // Abgedunkelt, damit weiße Schrift auch auf den hellen Wetterfarben (klar, Nebel) mindestens 4,5:1 hat.
+                LinearGradient(colors: [.black.opacity(0.35), .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea()
                 VStack(spacing: 18) {
                     balken
