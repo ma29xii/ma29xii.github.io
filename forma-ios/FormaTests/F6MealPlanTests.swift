@@ -175,6 +175,16 @@ final class F6MealPlanTests: XCTestCase {
         let second = try XCTUnwrap(MealPlanLogic.item(for: dish, day: Self.day, meal: .lunch).entry)
         let lines = FoodPlanLogic.shoppingLines(from: [first, second], today: Self.day)
         XCTAssertEqual(lines.count, dish.ingredients.count)
+        XCTAssertEqual(lines.first { $0.name == "Hähnchenbrust" }?.quantity.text, "600 g")
+        XCTAssertEqual(lines.first { $0.name == "Brokkoli" }?.quantity.text, "500 g")
+        XCTAssertEqual(lines.first { $0.name == "Olivenöl" }?.quantity.text, "30 ml")
+    }
+
+    func testUnknownDishKeepsMealCount() throws {
+        let dish = MealPlanDish(name: "KI-Pfanne", ingredients: ["Tofu", "Reis"], kcal: 900, protein: 60, carbs: 80)
+        let first = try XCTUnwrap(MealPlanLogic.item(for: dish, day: Self.day, meal: .dinner).entry)
+        let second = try XCTUnwrap(MealPlanLogic.item(for: dish, day: Self.day, meal: .lunch).entry)
+        let lines = FoodPlanLogic.shoppingLines(from: [first, second], today: Self.day)
         XCTAssertTrue(lines.allSatisfy { $0.quantity.text == "für 2 Mahlzeiten" })
     }
 

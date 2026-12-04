@@ -128,22 +128,41 @@ final class NeuFeaturesTests: XCTestCase {
         XCTAssertTrue(DayTwinFinder.finde(heute: heute, historie: history()).isEmpty)
     }
 
-    // MARK: Zeitkapsel
+    // MARK: Zeitkapsel (7-Tage-Mittel)
 
-    func testTimeCapsuleComparesWithinTolerance() {
-        let heute = CapsuleDay(date: date(2026, 12, 3), weightKg: 80, restingHR: 56, hrv: 60)
-        let alt = CapsuleDay(date: date(2026, 11, 5), weightKg: 82, restingHR: 60, hrv: 55)   // 28 Tage, Toleranz 3
-        let z = TimeCapsule.zeilen(heute: heute, historie: [alt], calendar: cal)
-        XCTAssertEqual(z.count, 3)
-        let rhr = z.first { $0.name == "Ruhepuls" }!
-        XCTAssertEqual(rhr.diff, -4, accuracy: 0.0001)
-        XCTAssertEqual(rhr.besser, true)
-        XCTAssertNil(z.first { $0.name == "Gewicht" }!.besser)
+    /// Sieben Tage um `mitte` mit gleichen Werten.
+    private func capsuleWeek(around mitte: Date, weight: Double?, rhr: Double?, hrv: Double?) -> [CapsuleDay] {
+        (-3...3).map { CapsuleDay(date: mitte.addingTimeInterval(Double($0) * 86_400), weightKg: weight, restingHR: rhr, hrv: hrv) }
     }
 
-    func testTimeCapsuleSkipsFarDays() {
+    func testTimeCapsuleComparesWeekMeans() {
         let heute = CapsuleDay(date: date(2026, 12, 3), weightKg: 80, restingHR: 56, hrv: 60)
-        let alt = CapsuleDay(date: date(2026, 11, 20), weightKg: 82, restingHR: 60, hrv: 55)
+        let vorher = (1...6).map { CapsuleDay(date: date(2026, 12, 3).addingTimeInterval(Double(-$0) * 86_400), weightKg: 80, restingHR: 56, hrv: 60) }
+        let alt = capsuleWeek(around: date(2026, 11, 3), weight: 82, rhr: 60, hrv: 50)   // 30 Tage davor
+        let z = TimeCapsule.zeilen(heute: heute, historie: vorher + alt, calendar: cal)
+        let monat = z.filter { $0.vergleich == "vor 1 Monat" }
+        XCTAssertEqual(monat.count, 3)
+        let rhr = monat.first { $0.name == "Ruhepuls" }!
+        XCTAssertEqual(rhr.diff, -4, accuracy: 0.0001)
+        XCTAssertEqual(rhr.besser, true)
+        XCTAssertEqual(monat.first { $0.name == "HRV" }?.besser, true)     // +20 %
+        XCTAssertEqual(monat.first { $0.name == "Gewicht" }?.diff ?? 0, -2, accuracy: 0.0001)
+        XCTAssertNil(monat.first { $0.name == "Gewicht" }!.besser)
+    }
+
+    func testTimeCapsuleSmallChangeStaysNeutral() {
+        let heute = CapsuleDay(date: date(2026, 12, 3), restingHR: 56, hrv: 52)
+        let vorher = (1...6).map { CapsuleDay(date: date(2026, 12, 3).addingTimeInterval(Double(-$0) * 86_400), restingHR: 56, hrv: 52) }
+        let alt = capsuleWeek(around: date(2026, 11, 3), weight: nil, rhr: 57, hrv: 50)   // −1 bpm, +4 %
+        let z = TimeCapsule.zeilen(heute: heute, historie: vorher + alt, calendar: cal)
+        XCTAssertNil(z.first { $0.name == "Ruhepuls" }?.besser)
+        XCTAssertNil(z.first { $0.name == "HRV" }?.besser)
+    }
+
+    func testTimeCapsuleNeedsEnoughDays() {
+        let heute = CapsuleDay(date: date(2026, 12, 3), weightKg: 80, restingHR: 56, hrv: 60)
+        // Ein einzelner alter Tag und ein einzelner Messtag heute reichen nicht (Mindestens 3 Werte je Fenster).
+        let alt = CapsuleDay(date: date(2026, 11, 3), weightKg: 82, restingHR: 60, hrv: 55)
         XCTAssertTrue(TimeCapsule.zeilen(heute: heute, historie: [alt], calendar: cal).isEmpty)
     }
 }

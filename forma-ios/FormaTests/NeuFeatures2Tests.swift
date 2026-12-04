@@ -132,15 +132,16 @@ final class NeuFeatures2Tests: XCTestCase {
 
     // MARK: Was hat wirklich geholfen
 
+    /// 24 Tage: die ersten 12 mit „Spaziergang“ (hohe HRV), die übrigen ohne; „Kaffee“ an jedem zweiten Tag, unabhängig davon.
     private func helpDays() -> [HelpDay] {
-        let mit: [Double] = [62, 64, 60, 63, 61, 65, 62, 64]
-        let ohne: [Double] = [50, 52, 48, 51, 49, 53, 50, 52]
-        return (0..<16).map { i in
+        let mit: [Double] = [62, 64, 60, 63, 61, 65, 62, 64, 63, 61, 62, 64]
+        let ohne: [Double] = [50, 52, 48, 51, 49, 53, 50, 52, 51, 49, 50, 52]
+        return (0..<24).map { i in
             var tags: Set<String> = []
-            if i < 8 { tags.insert("Spaziergang") }
+            if i < 12 { tags.insert("Spaziergang") }
             if i % 2 == 0 { tags.insert("Kaffee") }
             return HelpDay(date: date(2026, 11, 1).addingTimeInterval(Double(i) * 86_400), tags: tags,
-                           outcome: i < 8 ? mit[i] : ohne[i - 8])
+                           outcome: i < 12 ? mit[i] : ohne[i - 12])
         }
     }
 
@@ -159,11 +160,54 @@ final class NeuFeatures2Tests: XCTestCase {
 
     func testHelpNeedsEnoughDays() {
         var d = helpDays()
-        for i in 0..<16 { d[i].tags.remove("Spaziergang"); d[i].tags.remove("Kaffee") }
-        for i in 0..<3 { d[i].tags.insert("Selten") }
+        for i in 0..<24 { d[i].tags.remove("Spaziergang"); d[i].tags.remove("Kaffee") }
+        for i in 0..<9 { d[i].tags.insert("Selten") }   // unter 10 Tage mit Tag
         XCTAssertEqual(HelpAnalysis.auswerten(tage: d).first { $0.tag == "Selten" }?.urteil, .zuWenig)
-        XCTAssertEqual(HelpAnalysis.schwelle(anzahlTags: 1), 2.0, accuracy: 0.0001)
-        XCTAssertEqual(HelpAnalysis.schwelle(anzahlTags: 3), 2.5, accuracy: 0.0001)
+        XCTAssertEqual(HelpAnalysis.mindestTage, 10)
+        XCTAssertEqual(HelpAnalysis.schwelle(anzahlTags: 1), 2.6, accuracy: 0.0001)
+        XCTAssertEqual(HelpAnalysis.schwelle(anzahlTags: 3), 3.1, accuracy: 0.0001)
         XCTAssertEqual(HelpAnalysis.schwelle(anzahlTags: 50), 3.5, accuracy: 0.0001)
+    }
+
+    func testHelpIdenticalValuesAreUnclearNotHelpful() {
+        // Keine Streuung: früher t = ±99 („hilft“), jetzt „unklar“.
+        let d = (0..<24).map { i in
+            HelpDay(date: date(2026, 11, 1).addingTimeInterval(Double(i) * 86_400), tags: i < 12 ? ["Tee"] : [],
+                    outcome: i < 12 ? 60 : 50)
+        }
+        XCTAssertEqual(HelpAnalysis.auswerten(tage: d).first?.urteil, .unklar)
+    }
+
+    func testHelpSmallEffectIsUnclear() {
+        // Großer t-Wert durch viele Tage, aber der Unterschied liegt unter 0,5 Standardabweichungen.
+        let d = (0..<2000).map { i in
+            HelpDay(date: date(2020, 1, 1).addingTimeInterval(Double(i) * 86_400), tags: i % 2 == 0 ? ["Tee"] : [],
+                    outcome: 50 + Double(i % 10) * 3 + (i % 2 == 0 ? 1 : 0))
+        }
+        XCTAssertEqual(HelpAnalysis.auswerten(tage: d).first?.urteil, .unklar)
+    }
+
+    // MARK: Jahr in Pixeln, Stufen
+
+    func testPixelQuantileLevels() {
+        let z = (0..<50).map { YearPixels.Zelle(date: date(2026, 1, 1).addingTimeInterval(Double($0) * 86_400), spalte: $0 / 7, zeile: $0 % 7, score: 40 + Double($0) * 0.4) }
+        let s = YearPixels.schwellen(z)
+        XCTAssertEqual(s.count, 4)
+        XCTAssertEqual(s, s.sorted())
+        XCTAssertEqual(YearPixels.stufe(40, schwellen: s), 0)
+        XCTAssertEqual(YearPixels.stufe(59.6, schwellen: s), 4)
+        XCTAssertNil(YearPixels.stufe(nil, schwellen: s))
+        XCTAssertTrue(YearPixels.schwellen(Array(z.prefix(3))).isEmpty)
+    }
+
+    func testPixelMonths() {
+        let z = [YearPixels.Zelle(date: date(2026, 1, 5), spalte: 0, zeile: 0, score: 60),
+                 YearPixels.Zelle(date: date(2026, 1, 6), spalte: 0, zeile: 1, score: 80),
+                 YearPixels.Zelle(date: date(2026, 2, 2), spalte: 4, zeile: 0, score: nil)]
+        let m = YearPixels.monate(z, calendar: cal)
+        XCTAssertEqual(m.count, 2)
+        XCTAssertEqual(m[0].tageMitWert, 2)
+        XCTAssertEqual(m[0].mittel ?? 0, 70, accuracy: 0.0001)
+        XCTAssertNil(m[1].mittel)
     }
 }
