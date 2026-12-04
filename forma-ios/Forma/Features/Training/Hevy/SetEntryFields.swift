@@ -47,9 +47,9 @@ struct SetEntryFields: View {
             repsText = reps > 0 ? "\(reps)" : ""
             rirText = rir.map(String.init) ?? ""
         }
-        .onChange(of: weightText) { _, t in if let v = SetEntryParsing.number(t) { weight = v } }
-        .onChange(of: repsText) { _, t in if let v = Int(t) { reps = max(0, v) } }
-        .onChange(of: rirText) { _, t in rir = Int(t).map { max(0, min(9, $0)) } }
+        .onChange(of: weightText) { _, t in if let v = SetEntryParsing.number(t), abs(v - weight) > 0.0001 { weight = v } }
+        .onChange(of: repsText) { _, t in if let v = Int(t), max(0, v) != reps { reps = max(0, v) } }
+        .onChange(of: rirText) { _, t in let v = Int(t).map { max(0, min(9, $0)) }; if v != rir { rir = v } }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()

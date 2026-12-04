@@ -113,15 +113,13 @@ struct TrainingTab: View {
 
     @ViewBuilder private var routineSections: some View {
         FormaSection(title: "Routinen") {
-            HStack(spacing: Space.s3) {
-                Button { newRoutine() } label: {
-                    Label("Neue Routine", systemImage: "plus").font(.formaBody).frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-                Button { path.append(.library) } label: {
-                    Label("Bibliothek", systemImage: "books.vertical").font(.formaBody).frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.bordered)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Space.s3) { newRoutineButton; libraryButton }
+                VStack(spacing: Space.s2) { newRoutineButton; libraryButton }
+            }
+            if routines.isEmpty {
+                Text("Noch keine Routine").font(.formaBody).foregroundStyle(Theme.textSecondary)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
         }
         ForEach(Array(Routine.grouped(routines).enumerated()), id: \.offset) { _, group in
@@ -131,6 +129,20 @@ struct TrainingTab: View {
                 }
             }
         }
+    }
+
+    private var newRoutineButton: some View {
+        Button { newRoutine() } label: {
+            Label("Neue Routine", systemImage: "plus").font(.formaBody).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private var libraryButton: some View {
+        Button { path.append(.library) } label: {
+            Label("Bibliothek", systemImage: "books.vertical").font(.formaBody).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered)
     }
 
     private func routineCard(_ routine: Routine) -> some View {

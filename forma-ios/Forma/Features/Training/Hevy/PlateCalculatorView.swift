@@ -18,8 +18,11 @@ enum PlateCalculator {
 }
 
 struct PlateCalculatorView: View {
-    @State private var totalText = "100"
+    @State private var totalText: String
     @State private var bar = 20.0
+
+    /// `total` in kg, z. B. das Gewicht des aktuellen Satzes.
+    init(total: Double = 100) { _totalText = State(initialValue: SetEntryParsing.text(total)) }
 
     private var total: Double { SetEntryParsing.number(totalText) ?? 0 }
     private var plates: [Double]? { PlateMath.perSide(total: total, bar: bar) }

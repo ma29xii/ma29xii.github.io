@@ -267,7 +267,7 @@ enum ExerciseCatalog {
           steps: ["Stange auf dem oberen Rücken, Füße etwa schulterbreit, Zehen leicht nach außen.",
                   "Tief einatmen, Bauch fest.",
                   "Hüfte nach hinten und unten, Knie folgen den Zehen.",
-                  "Mindestens bis die Oberschenkel waagerecht sind, Fersen bleiben unten.",
+                  "So tief, wie Rücken gerade und Fersen unten bleiben – Ziel: Oberschenkel etwa waagerecht.",
                   "Aus der Fußmitte kraftvoll hochdrücken."],
           mistakes: ["Knie fallen nach innen.", "Fersen heben ab.", "Rücken rundet sich unten ein."]),
         e("Rumänisches Kreuzheben", "Beine", "Langhantel", [.hamstrings, .glutes], [.lowerBack, .forearms], .legs, motion: .romanianDeadlift,

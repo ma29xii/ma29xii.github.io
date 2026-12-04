@@ -102,6 +102,11 @@ struct HistoryView: View {
                 }
                 .padding(.top, Space.s3)
                 FormaSection(title: selectedDay.map { $0.formatted(Date.FormatStyle(locale: .german).weekday(.wide).day().month(.wide)) } ?? "Alle Trainings") {
+                    if shown.isEmpty {
+                        Text(selectedDay == nil ? "Noch kein Training" : "Kein Training an diesem Tag")
+                            .font(.formaBody).foregroundStyle(Theme.textSecondary)
+                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                    }
                     Plate {
                         ForEach(Array(shown.enumerated()), id: \.element.id) { index, session in
                             if index > 0 { RowDivider() }

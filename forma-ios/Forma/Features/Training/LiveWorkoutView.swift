@@ -38,6 +38,16 @@ struct LiveWorkoutView: View {
                                 .font(.formaCaption).foregroundStyle(Theme.textSecondary)
                                 .padding(.top, Space.s3)
                         }
+                        if workout.exercises.isEmpty {
+                            VStack(spacing: Space.s2) {
+                                Text("Noch keine Übung").font(.formaTitle)
+                                Text("Füge die erste Übung hinzu.").font(.formaBody).foregroundStyle(Theme.textSecondary)
+                            }
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, Space.s7)
+                            .accessibilityElement(children: .combine)
+                        }
                         ForEach(Array(workout.exercises.enumerated()), id: \.element.id) { exIndex, exercise in
                             exerciseBlock(exIndex, exercise).id(exercise.id)
                         }
@@ -87,7 +97,9 @@ struct LiveWorkoutView: View {
                 }
             }
             .confirmationDialog("Training beenden?", isPresented: $confirmEnd, titleVisibility: .visible) {
-                Button("Speichern und beenden") { finish() }
+                if workout.exercises.contains(where: { $0.sets.contains(where: \.done) }) {
+                    Button("Speichern und beenden") { finish() }
+                }
                 Button("Verwerfen", role: .destructive) { app.liveWorkout = nil }
                 Button("Weiter trainieren", role: .cancel) {}
             }
@@ -150,6 +162,7 @@ struct LiveWorkoutView: View {
                 .padding(.top, 6)
             }
             Plate {
+                if !typeSize.isAccessibilitySize {
                 HStack {
                     Text("Satz").frame(width: 40, alignment: .leading)
                     Text(app.weightUnit.rawValue).frame(maxWidth: .infinity, alignment: .leading)
@@ -160,6 +173,7 @@ struct LiveWorkoutView: View {
                 .font(.formaMicro).foregroundStyle(Theme.textTertiary)
                 .padding(.horizontal, Space.s4)
                 .frame(height: 36)
+                }
                 ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { setIndex, set in
                     RowDivider()
                     setRow(exIndex, setIndex, set)
@@ -242,9 +256,10 @@ struct LiveWorkoutView: View {
     private func setButton(_ exIndex: Int, _ setIndex: Int, _ set: LiveSet) -> some View {
         let active = exIndex == workout.exerciseIndex && setIndex == workout.setIndex && !set.done
         let number = set.isWarmup ? "Auf" : (set.isDrop ? "Drop" : "\(workout.workSetNumber(exercise: exIndex, set: setIndex))")
+        let wide = typeSize.isAccessibilitySize
         return Button { workout.select(exercise: exIndex, set: setIndex) } label: {
-            HStack {
-                Text(number).font(.formaValue).foregroundStyle(set.isWarmup ? Theme.textTertiary : Theme.textSecondary).frame(width: 40, alignment: .leading)
+            (wide ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())) {
+                Text(wide ? (set.isWarmup || set.isDrop ? number : "Satz \(number)") : number).font(.formaValue).foregroundStyle(set.isWarmup ? Theme.textTertiary : Theme.textSecondary).frame(width: wide ? nil : 40, alignment: .leading)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(Format.weight(set.weight, unit: app.weightUnit)).font(.system(size: 17, weight: .semibold)).monospacedDigit()
                         .contentTransition(.numericText(value: set.weight))
@@ -255,7 +270,7 @@ struct LiveWorkoutView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Text("\(set.reps)").font(.system(size: 17, weight: .semibold)).monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
-                Text(set.rir.map { $0 >= 4 ? "4+" : "\($0)" } ?? "–").font(.formaCaption).foregroundStyle(Theme.textSecondary).frame(width: 36, alignment: .leading)
+                Text(set.rir.map { $0 >= 4 ? "4+" : "\($0)" } ?? "–").font(.formaCaption).foregroundStyle(Theme.textSecondary).frame(width: wide ? nil : 36, alignment: .leading)
                 ZStack {
                     Circle().strokeBorder(Theme.textQuaternary, lineWidth: 1.5).opacity(set.done ? 0 : 1)
                     if set.done {
@@ -437,8 +452,11 @@ struct LiveWorkoutView: View {
             .buttonStyle(PrimaryButtonStyle())
         }
         .sheet(isPresented: $showsPlateCalculator) {
-            PlateCalculatorView()
-                .presentationDetents([.medium, .large])
+            NavigationStack {
+                PlateCalculatorView(total: workout.currentSet?.weight ?? 100)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { showsPlateCalculator = false } } }
+            }
+            .presentationDetents([.medium, .large])
         }
     }
 
