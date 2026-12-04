@@ -126,14 +126,15 @@ struct RingDetailView: View {
                     .overlay { Capsule().strokeBorder(tint.opacity(0.28), lineWidth: 1) }
                 Text(kind.title).formaLabelStyle()
                 if value == nil {
-                    Text("Keine Messung")
+                    Text(kind == .sleep && snapshot.sleepDurationWithoutScore != nil ? DashboardDay.sleepScoreReason : "Keine Messung")
                         .font(.formaCaption)
                         .foregroundStyle(Theme.textSecondary)
+                        .multilineTextAlignment(.center)
                 }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(kind.title)
-            .accessibilityValue(DashboardRing.spokenValue(kind: kind, value: value))
+            .accessibilityValue(snapshot.spokenValue(for: kind))
         }
     }
 

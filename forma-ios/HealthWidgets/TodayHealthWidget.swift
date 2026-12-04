@@ -63,7 +63,11 @@ private struct TodayWidgetView: View {
 
     private var recovery: Metric { Metric(name: "Recovery", short: "R", value: snapshot?.recovery, tint: style.recovery(snapshot?.recovery)) }
     private var strain: Metric { Metric(name: "Strain", short: "St", value: snapshot?.strain, tint: style.strain) }
-    private var sleep: Metric { Metric(name: "Sleep", short: "S", value: snapshot?.sleep, tint: style.sleep) }
+    private var sleep: Metric {
+        // Ohne Score (braucht Aktivität des Vortags) zeigt der Ring die gemessene Dauer statt „–“.
+        let duration = snapshot?.sleep == nil ? snapshot?.sleepMinutes.map { String(format: "%d:%02d", $0 / 60, $0 % 60) } : nil
+        return Metric(name: "Sleep", short: "S", value: snapshot?.sleep, tint: style.sleep, duration: duration)
+    }
 
     var body: some View {
         switch family {
@@ -214,8 +218,13 @@ private struct TodayWidgetView: View {
         let short: String
         let value: Int?
         let tint: Color
+        /// Geschlafene Zeit „7:12“, wenn der Score fehlt.
+        var duration: String? = nil
 
-        var display: String { value.map { $0.formatted() } ?? "–" }
-        var spoken: String { value.map { "\($0.formatted()) von 100" } ?? "Keine Messung" }
+        var display: String { value.map { $0.formatted() } ?? duration ?? "–" }
+        var spoken: String {
+            value.map { "\($0.formatted()) von 100" }
+                ?? duration.map { "\($0) Stunden geschlafen, Score braucht Aktivität des Vortags" } ?? "Keine Messung"
+        }
     }
 }

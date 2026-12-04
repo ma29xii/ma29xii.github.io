@@ -296,7 +296,7 @@ struct SleepDebtTile: View {
                             }
                         }
                     } else {
-                        Text("Keine Messung").font(.formaBody).foregroundStyle(Theme.textSecondary)
+                        Text(Self.emptyText).font(.formaBody).foregroundStyle(Theme.textSecondary)
                     }
                 }
                 .cardPadding()
@@ -309,9 +309,12 @@ struct SleepDebtTile: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Schlafschuld")
         .accessibilityValue(info.map { Self.debtText($0.debt) + ($0.hasExtra ? ", " + Self.earlierText($0) : "") }
-                            ?? "Keine Messung")
+                            ?? Self.emptyText)
         .accessibilityIdentifier("today.sleepdebt")
     }
+
+    /// Leerer Zustand: sagt, was fehlt und was zu tun ist (ab `sleepDebtMinimumNights` Nächten gibt es einen Wert).
+    nonisolated static let emptyText = "Noch zu wenig Nächte. Trag die Uhr nachts, ab 5 Nächten erscheint ein Wert."
 
     nonisolated static func debtText(_ debt: TimeInterval) -> String {
         debt < 15 * 60 ? "Keine Schuld" : "−\(RingDetailView.clock(debt)) h"

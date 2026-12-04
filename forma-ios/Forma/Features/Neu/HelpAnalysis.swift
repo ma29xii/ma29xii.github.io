@@ -89,10 +89,19 @@ struct HelpAnalysisCard: View {
     }
 
     private func symbol(_ u: HelpAnalysis.Urteil) -> String {
-        switch u { case .hilft: "arrow.up.circle.fill"; case .schadet: "arrow.down.circle.fill"; case .unklar: "questionmark.circle"; case .zuWenig: "hourglass" }
+        switch u {
+        case .hilft: "arrow.up.circle.fill"
+        case .schadet: "arrow.down.circle.fill"
+        case .unklar: "questionmark.circle"
+        case .zuWenig: "hourglass"
+        }
     }
     private func farbe(_ u: HelpAnalysis.Urteil) -> Color {
-        switch u { case .hilft: .green; case .schadet: .orange; case .unklar, .zuWenig: .secondary }
+        switch u {
+        case .hilft: .green
+        case .schadet: .orange
+        case .unklar, .zuWenig: .secondary
+        }
     }
     private func zeile(_ b: HelpAnalysis.Befund) -> String {
         switch b.urteil {

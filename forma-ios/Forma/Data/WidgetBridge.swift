@@ -6,7 +6,8 @@ import WidgetKit
 enum WidgetBridge {
     nonisolated static func snapshot(for dashboard: DashboardDay, checkedAt: Date, calendar: Calendar) -> WidgetSnapshot? {
         WidgetSnapshot(recovery: dashboard.recovery, strain: dashboard.strain, sleep: dashboard.sleepScore,
-                       updatedAt: checkedAt, day: dashboard.day.date, calendar: calendar)
+                       updatedAt: checkedAt, day: dashboard.day.date, calendar: calendar,
+                       sleepMinutes: dashboard.sleepDurationWithoutScore.map { Int(($0 / 60).rounded()) })
     }
 
     nonisolated static func weekSnapshot(for history: [DayMetrics], updatedAt: Date, calendar: Calendar) -> WeekWidgetSnapshot {

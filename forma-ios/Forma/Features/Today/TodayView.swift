@@ -254,6 +254,19 @@ struct TodayView: View {
             let input = MorgenReglerEingabe(heute: snapshot.day, historie: snapshot.history)
             return AnyView(DashboardCard { MorgenReglerKachel(eingabe: input) { dialInput = input }.cardPadding() }
                 .accessibilityIdentifier("today.morningdial"))
+        case .illness:
+            // Nur mit genug Nächten; die Karte nennt Stufe, Sicherheit und mögliche harmlose Gründe.
+            guard let assessment = IllnessAssessment.current(day: snapshot.day, history: snapshot.history) else {
+                return AnyView(EmptyView())
+            }
+            return AnyView(IllnessAssessmentSection(assessment: assessment))
+        case .alcoholEffect:
+            return AnyView(AlcoholEffectCard())
+        case .recoveryIndex:
+            guard !hub.isSample, RecoveryIndex.summary(days: hub.longDays, endingAt: .now) != nil else {
+                return AnyView(EmptyView())
+            }
+            return AnyView(RecoveryIndexCard())
         case .energyCurve:
             return AnyView(EnergyCurveTile(sleepDebtHours: snapshot.sleepDebt / 3600))
         case .coach:
@@ -328,7 +341,9 @@ struct TodayView: View {
     /// Bei großer Schrift steht Recovery allein oben und die Kapseln darunter, statt alles zu stauchen.
     @ViewBuilder private func header(_ snapshot: DashboardDay) -> some View {
         let stacked = Self.stacksHeader(width: headerWidth, largeText: typeSize >= .xxLarge)
-        let debt = snapshot.day.sleep == nil ? nil : Self.debtNote(snapshot.sleepDebt)
+        // Ohne Score (braucht Aktivität des Vortags) steht unter dem Ring die gemessene Dauer.
+        let debt = snapshot.day.sleep == nil ? nil
+            : (snapshot.sleepDurationWithoutScore.map { "\(RingDetailView.clock($0)) h" } ?? Self.debtNote(snapshot.sleepDebt))
         let strain = side(.strain, snapshot, band: snapshot.recovery.map { ScoreEngine.target(recovery: $0) },
                           note: nil, delay: 0.08)
         let recovery = gauge(.recovery, snapshot) {
@@ -391,7 +406,7 @@ struct TodayView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(kind.title)
-        .accessibilityValue(DashboardRing.spokenValue(kind: kind, value: snapshot.value(for: kind)))
+        .accessibilityValue(snapshot.spokenValue(for: kind))
         .accessibilityHint("Öffnet die Details")
         .accessibilityIdentifier("ring." + kind.rawValue)
     }

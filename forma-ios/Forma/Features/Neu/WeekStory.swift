@@ -73,6 +73,7 @@ struct WeekStoryView: View {
     static let dauer: Double = 5
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var index = 0
     @State private var pausiert = false
     @State private var start = Date.now
@@ -104,15 +105,16 @@ struct WeekStoryView: View {
             }
             .onLongPressGesture(minimumDuration: 0.2, perform: {}, onPressingChanged: { pausiert = $0; if !$0 { start = .now } else { verbraucht += Date.now.timeIntervalSince(start) } })
             .task(id: index) { await laufen() }
-            .overlay(alignment: .topTrailing) {
-                Button("Schließen", systemImage: "xmark", action: onClose)
-                    .labelStyle(.iconOnly).buttonStyle(.glass).padding()
-            }
             .sensoryFeedback(.selection, trigger: index)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(slide.titel): \(slide.gross). \(slide.unterzeile)")
             .accessibilityAdjustableAction { d in
                 if d == .increment { vor() } else if d == .decrement { gehe(WeekStory.zurueck(index)) }
+            }
+            // Nach den Bedienungshilfen, sonst verschwindet „Schließen“ im zusammengefassten Element.
+            .overlay(alignment: .topTrailing) {
+                Button("Schließen", systemImage: "xmark", action: onClose)
+                    .labelStyle(.iconOnly).buttonStyle(.glass).padding()
             }
         }
     }
@@ -136,7 +138,7 @@ struct WeekStoryView: View {
 
     /// Weiterschalten nach `dauer` Sekunden, ohne Pause. Bei „Bewegung reduzieren“ nur per Tippen.
     private func laufen() async {
-        guard !reduceMotion else { return }
+        guard !reduceMotion, !voiceOver else { return }
         verbraucht = 0; start = .now
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(100))

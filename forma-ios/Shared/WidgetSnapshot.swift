@@ -5,16 +5,20 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     let recovery: Int?
     let strain: Int?
     let sleep: Int?
+    /// Geschlafene Minuten, wenn der Schlaf-Score fehlt (er braucht Aktivität des Vortags): der Ring zeigt dann die Dauer.
+    let sleepMinutes: Int?
     let updatedAt: Date
     let validUntil: Date
 
-    init?(recovery: Int?, strain: Int?, sleep: Int?, updatedAt: Date, day: Date, calendar: Calendar) {
+    init?(recovery: Int?, strain: Int?, sleep: Int?, updatedAt: Date, day: Date, calendar: Calendar,
+          sleepMinutes: Int? = nil) {
         guard let interval = calendar.dateInterval(of: .day, for: day),
               interval.start <= updatedAt, updatedAt < interval.end else { return nil }
 
         self.recovery = Self.validScore(recovery)
         self.strain = Self.validScore(strain)
         self.sleep = Self.validScore(sleep)
+        self.sleepMinutes = sleepMinutes.flatMap { (1...1_440).contains($0) ? $0 : nil }
         self.updatedAt = updatedAt
         validUntil = interval.end
         guard isValid else { return nil }
@@ -40,7 +44,7 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
 
     fileprivate var isValid: Bool {
         let scores = [recovery, strain, sleep].compactMap { $0 }
-        return !scores.isEmpty && scores.allSatisfy { (0...100).contains($0) }
+        return (!scores.isEmpty || sleepMinutes != nil) && scores.allSatisfy { (0...100).contains($0) }
             && updatedAt.timeIntervalSinceReferenceDate.isFinite
             && validUntil.timeIntervalSinceReferenceDate.isFinite && validUntil > updatedAt
     }
