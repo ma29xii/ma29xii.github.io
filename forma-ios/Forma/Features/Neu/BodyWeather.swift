@@ -93,23 +93,47 @@ enum BodyWeatherMesh {
     }
 }
 
-/// Hintergrund: fließender Mesh-Verlauf. Bei „Bewegung reduzieren“ steht er still.
+/// Wie der Hintergrund gezeichnet wird. Rein und testbar.
+enum BodyWeatherMotion: Sendable, Equatable {
+    case fliessend   // 10 fps
+    case statisch    // ein Bild, keine Bewegung
+    case aus         // gar nichts (Transparenz reduzieren)
+
+    static let fps = 10.0
+
+    static func modus(lowPower: Bool, reduceMotion: Bool, reduceTransparency: Bool) -> BodyWeatherMotion {
+        if reduceTransparency { return .aus }
+        return (lowPower || reduceMotion) ? .statisch : .fliessend
+    }
+}
+
+/// Hintergrund: fließender Mesh-Verlauf. Steht still bei „Bewegung reduzieren“ und Stromsparmodus,
+/// fehlt bei „Transparenz reduzieren“. Fließt mit 10 fps.
 struct BodyWeatherBackground: View {
     let wetter: BodyWeather
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     var body: some View {
-        // 20 fps reichen für ein langsames Fließen und sparen Akku.
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: reduceMotion)) { context in
-            MeshGradient(
-                width: 3, height: 3,
-                points: BodyWeatherMesh.punkte(t: reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate),
-                colors: wetter.farben
-            )
+        let modus = BodyWeatherMotion.modus(lowPower: lowPower, reduceMotion: reduceMotion, reduceTransparency: reduceTransparency)
+        Group {
+            if modus != .aus {
+                TimelineView(.animation(minimumInterval: 1.0 / BodyWeatherMotion.fps, paused: modus == .statisch)) { context in
+                    MeshGradient(
+                        width: 3, height: 3,
+                        points: BodyWeatherMesh.punkte(t: modus == .statisch ? 0 : context.date.timeIntervalSinceReferenceDate),
+                        colors: wetter.farben
+                    )
+                }
+                .animation(.smooth(duration: 1.2), value: wetter)
+            }
         }
-        .animation(.smooth(duration: 1.2), value: wetter)
         .ignoresSafeArea()
         .accessibilityHidden(true)
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
     }
 }
 
@@ -151,9 +175,11 @@ struct LivePulseModifier: ViewModifier {
     @State private var an = false
 
     func body(content: Content) -> some View {
+        // Im Stromsparmodus pulsiert nichts (liest beim Aufbau; reicht, weil die Karte oft neu entsteht).
+        let still = reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled
         content
-            .scaleEffect(an ? 1.035 : 1.0)
-            .animation(reduceMotion ? nil : .easeInOut(duration: LivePulse.periode(bpm: bpm) / 2).repeatForever(autoreverses: true), value: an)
+            .scaleEffect(an && !still ? 1.035 : 1.0)
+            .animation(still ? nil : .easeInOut(duration: LivePulse.periode(bpm: bpm) / 2).repeatForever(autoreverses: true), value: an)
             .task { an = true }
     }
 }

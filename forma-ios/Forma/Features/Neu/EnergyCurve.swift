@@ -50,8 +50,8 @@ enum EnergyCurve {
         guard frei.count >= 2, arbeit.count >= 2 else { return nil }
         let msf = durchschnitt(frei.map { mitte($0, calendar: calendar) })
         let msw = durchschnitt(arbeit.map { mitte($0, calendar: calendar) })
-        let sdFrei = durchschnitt(frei.map(\.dauer)) / 60
-        let sdArbeit = durchschnitt(arbeit.map(\.dauer)) / 60
+        let sdFrei = durchschnitt(frei.map(\.dauer)) / 3600      // Sekunden → Stunden
+        let sdArbeit = durchschnitt(arbeit.map(\.dauer)) / 3600
         let sdWoche = (5 * sdArbeit + 2 * sdFrei) / 7
         let korrektur = sdFrei > sdArbeit ? (sdFrei - sdWoche) / 2 * 60 : 0
         let msfsc = msf - korrektur
