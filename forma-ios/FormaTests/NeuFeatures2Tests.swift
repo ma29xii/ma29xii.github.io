@@ -114,7 +114,7 @@ final class NeuFeatures2Tests: XCTestCase {
         let s = WeekStory.slides(tage: week(), calendar: cal)
         XCTAssertEqual(s.count, 5)
         XCTAssertEqual(s.map(\.id), [0, 1, 2, 3, 4])
-        XCTAssertEqual(s[0].gross, "7.2 h")
+        XCTAssertEqual(s[0].gross, "7,2 h")
         XCTAssertEqual(s[2].gross, "3×")                 // i = 0, 3, 6
         XCTAssertEqual(s[3].titel, "Bester Tag")
         XCTAssertEqual(s[3].wetter, .klar)               // Erholung 90
