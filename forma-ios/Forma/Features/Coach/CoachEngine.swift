@@ -122,7 +122,7 @@ enum CoachEngine {
         case 67...:
             return "\(hrvPart). Du bist gut erholt –\(plan.isEmpty ? " ein intensiver Tag passt" : plan + " wie geplant")."
         case 34..<67:
-            return "\(hrvPart). Mittlere Erholung – trainier normal, aber ohne neue Bestwerte zu erzwingen."
+            return "\(hrvPart). Mittlere Erholung. Trainier normal, aber jag keine Bestwerte."
         default:
             return "\(hrvPart). Dein Körper braucht heute Ruhe – lieber locker bewegen und früh schlafen."
         }
@@ -185,7 +185,7 @@ enum CoachEngine {
         if q.contains("train") || q.contains("push") || q.contains("pull") || q.contains("bein") {
             let plan = c.plannedRoutine ?? "dein nächstes Training"
             guard c.recoveryAvailable else {
-                return "Für heute fehlen Herzwerte, deshalb gebe ich keine Belastungsempfehlung. Trainier nach Gefühl und hör auf deinen Körper."
+                return "Für heute fehlen Herzwerte, deshalb gebe ich keine Belastungsempfehlung. Trainier nach Gefühl."
             }
             switch s.recovery {
             case 67...: return "\(plan) wie geplant. Dein Belastungsziel liegt bei \(s.target.lowerBound) bis \(s.target.upperBound)."

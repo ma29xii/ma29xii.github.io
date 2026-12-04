@@ -98,6 +98,13 @@ struct CoachView: View {
                                 CoachBriefingCard(sentences: lines, onSpeak: { voice.speaker.speak(lines.joined(separator: " ")) })
                             }
                             CoachSetupCard(step: setupStep, onKey: { showKeySheet = true }, onAccount: connectAccount)
+                            CoachSuggestionChips(questions: CoachSuggestions.questions(.init(
+                                hour: Calendar.forma.component(.hour, from: .now),
+                                recoveryAvailable: hub.availability.recovery, recovery: hub.scores.recovery,
+                                trainedToday: context.trainedToday, forecastAvailable: !hub.isSample,
+                                hasData: hub.isSample || hub.today.sleep != nil || hub.today.steps != nil,
+                                hasKey: keyConfigured)),
+                                onAsk: send(_:))
                             CoachStartPanel(context: context, isSample: hub.isSample, onAsk: send(_:),
                                             onMealPlan: { showMealPlan = true })
                         }

@@ -29,8 +29,9 @@ struct CoachOrb: View {
     @State private var clock = CoachOrbClock()
 
     var body: some View {
-        // Ruhig reichen 30 Bilder, aktiv 60.
-        let interval = state == .off ? 1.0 / 30 : 1.0 / 60
+        // Ruhig reichen 20 Bilder, aktiv 60, im Stromsparmodus höchstens 30.
+        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let interval = state == .off ? 1.0 / 20 : (lowPower ? 1.0 / 30 : 1.0 / 60)
         TimelineView(.animation(minimumInterval: interval, paused: reduceMotion || scenePhase != .active)) { timeline in
             let frame = clock.advance(to: timeline.date, state: state, level: level, snap: reduceMotion,
                                       lastWordAt: lastWordAt, reactedAt: reactedAt)

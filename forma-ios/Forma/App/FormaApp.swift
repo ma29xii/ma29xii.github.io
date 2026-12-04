@@ -73,7 +73,8 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("forma.onboarded") private var onboarded = false
-    @Query(sort: \WorkoutSession.start, order: .reverse) private var sessions: [WorkoutSession]
+    /// Nur die letzten 30 Tage: mehr braucht die Wurzel nicht (Tagesbilder der Health-Quelle).
+    @Query private var sessions: [WorkoutSession]
     @State private var showOnboarding = false
     @State private var plusOpen = false
     @Namespace private var coachTransition
@@ -81,6 +82,12 @@ struct RootView: View {
     /// Trainingsseite aus dem Plus-Menü nicht offen ist (`trainingHomeOpen`); dann präsentiert sie selbst.
     @State private var shownWorkout: LiveWorkout?
     @State private var shownSummary: WorkoutSession?
+
+    init() {
+        let since = Date.now.startOfDay.adding(days: -30)
+        _sessions = Query(filter: #Predicate<WorkoutSession> { $0.start >= since },
+                          sort: \WorkoutSession.start, order: .reverse)
+    }
 
     var body: some View {
         @Bindable var app = app

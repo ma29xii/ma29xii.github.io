@@ -16,28 +16,14 @@ struct MorgenReglerSheet: View {
     }
 
     private var eingabe: MorgenReglerEingabe? {
-        let days = hub.longDays
-        guard !hub.isSample, let heute = days.last else { return nil }
-        let cal = Calendar.forma
-        let alkohol = Dictionary(grouping: foods) { cal.startOfDay(for: $0.date) }
-            .mapValues { $0.reduce(0) { $0 + ($1.alcoholGrams ?? 0) } }
-        let koffein = JournalEffect.lateCaffeineDays(caffeine.map { (date: $0.date, milligrams: $0.milligrams) })
-        return MorgenReglerEingabe(heute: heute, historie: days, alkoholGramm: alkohol, spaetKoffeinTage: koffein,
-                                   echteErholung: Self.echteErholung(days))
+        MorgenReglerDaten.eingabe(tage: hub.longDays, isSample: hub.isSample,
+                                  alkoholGrammProEintrag: foods.map { (date: $0.date, gramm: $0.alcoholGrams ?? 0) },
+                                  koffein: caffeine.map { (date: $0.date, milligrams: $0.milligrams) })
     }
 
-    /// Erholung der letzten Tage je Tagesbeginn, damit das Treffer-Konto Prognosen prüfen kann.
+    /// Wie `MorgenReglerDaten.echteErholung` (die Rechnung liegt dort, damit Today dieselbe nutzt).
     static func echteErholung(_ days: [DayMetrics], calendar: Calendar = .forma) -> [Date: Double] {
-        let sorted = days.sorted { $0.date < $1.date }
-        var result: [Date: Double] = [:]
-        for index in sorted.indices.suffix(14) {
-            let day = sorted[index]
-            guard day.sleep != nil, day.hrv != nil else { continue }
-            let history = Array(sorted[..<index])
-            let score = DashboardDay.sleepScore(day, history: history) ?? 0
-            result[calendar.startOfDay(for: day.date)] = Double(ScoreEngine.recovery(today: day, history: history, sleepScore: score))
-        }
-        return result
+        MorgenReglerDaten.echteErholung(days, calendar: calendar)
     }
 
     var body: some View {
@@ -68,6 +54,6 @@ extension CoachMemory {
         guard model.anzahl >= 7 else { return nil }
         let start = MorgenReglerDaten.start(heute: today, historie: days, alkoholGramm: [:], spaetKoffeinTage: [])
         let forecast = model.prognose(start)
-        return "So wird morgen: Erholung etwa \(forecast.wert) (Spanne \(forecast.von) bis \(forecast.bis)), geschätzt aus \(model.anzahl) Tagen, wenn du etwa \(Format.number(start.schlafStunden, decimals: 1)) Stunden schläfst. Eine Schätzung, keine Diagnose."
+        return "So wird morgen: Erholung etwa \(forecast.wert) (80-%-Bereich \(forecast.von) bis \(forecast.bis)), geschätzt aus \(model.anzahl) Tagen, wenn du etwa \(Format.number(start.schlafStunden, decimals: 1)) Stunden schläfst. Eine Schätzung, keine Diagnose."
     }
 }
