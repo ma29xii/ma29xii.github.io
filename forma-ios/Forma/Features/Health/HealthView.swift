@@ -77,12 +77,16 @@ struct HealthView: View {
                             .accessibilityIdentifier("health.age")
                     }
 
+                    HealthEmptyNote()
+
                     HealthMonitor(snapshot: snapshot)
                         .environment(\.tilesEditing, editingTiles)
 
                     InlineTileStack<HealthTile, AnyView>(storageKey: "forma.tiles.health", editing: $editingTiles) { kind in
                         AnyView(tile(kind))
                     }
+
+                    ExperimentTile()
 
                     JournalCard()
 

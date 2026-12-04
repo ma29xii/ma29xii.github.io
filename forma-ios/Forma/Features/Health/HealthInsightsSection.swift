@@ -1,5 +1,38 @@
 import SwiftUI
 
+/// Leerer Zustand ohne Daten: sagt in einem ruhigen Satz, was fehlt und wohin es führt (Erststart, keine Verbindung).
+struct HealthEmptyNote: View {
+    @Environment(DataHub.self) private var hub
+    @Environment(AppState.self) private var app
+
+    var body: some View {
+        let hasData = hub.longDays.contains { day in MetricSeries.allCases.contains { day.hasMeasurement(for: $0) } }
+        if !hub.isSample, !hasData {
+            VStack(alignment: .leading, spacing: Space.s2) {
+                Text(message).font(.formaBody).foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { app.showProfile = true } label: {
+                    Text("Datenquellen öffnen").font(.formaRowTitle).frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("health.empty.sources")
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("health.empty")
+        }
+    }
+
+    private var message: String {
+        switch hub.google {
+        case .connected:
+            "Verbunden, aber noch ohne Messwerte. Sie erscheinen nach dem nächsten Abruf; ziehe die Seite nach unten, um sofort zu laden."
+        case .connecting:
+            "Verbindung wird aufgebaut. Gleich lädt Health deine Werte."
+        default:
+            "Noch keine Gesundheitsdaten. Verbinde Google Health oder übernimm Apple Health per Kurzbefehl, dann füllt sich diese Seite."
+        }
+    }
+}
+
 /// Zwei ruhige Abschnitte unter den Messwerten: „Dein Tag-Zwilling“ (ähnlichster früherer Morgen) und „Zeitkapsel“
 /// (heute gegen vor 1 Monat, 3 Monaten, 1 Jahr). Rechnung aus `DayTwinFinder` und `TimeCapsule`; ohne Glaskasten.
 /// Erscheint nur mit echten Daten und mindestens 14 Tagen Historie (Tag-Zwilling) beziehungsweise passendem Vergleichstag.
@@ -7,17 +40,14 @@ struct HealthInsightsSection: View {
     @Environment(DataHub.self) private var hub
     @State private var journal: [String: Set<JournalTag>] = [:]
     @State private var pickedPixel: YearPixels.Zelle?
+    @State private var pixels: [YearPixels.Zelle] = []
+    @State private var twins: [DayTwinFinder.Treffer] = []
+    @State private var lines: [TimeCapsule.Zeile] = []
+    @State private var helps: [HelpAnalysis.Befund] = []
 
     var body: some View {
         Group {
             if !hub.isSample {
-                let calendar = Calendar.forma
-                let today = calendar.startOfDay(for: .now)
-                let days = hub.longDays
-                let twins = twinMatches(days: days, today: today)
-                let lines = capsuleLines(days: days, today: today, calendar: calendar)
-                let pixels = yearPixels(today: today, calendar: calendar)
-                let helps = helpFindings(days: days, calendar: calendar)
                 if !twins.isEmpty || !lines.isEmpty || !pixels.isEmpty || !helps.isEmpty {
                     VStack(alignment: .leading, spacing: Space.s5) {
                         if !helps.isEmpty { help(helps) }
@@ -29,7 +59,18 @@ struct HealthInsightsSection: View {
                 }
             }
         }
-        .task { journal = JournalStore.standard.load() }
+        // Rechnung (rund 740 Snapshot-Lesungen) nur bei neuen Daten, nicht bei jedem Render.
+        .task(id: hub.longDays.count) {
+            journal = JournalStore.standard.load()
+            guard !hub.isSample else { twins = []; lines = []; helps = []; pixels = []; return }
+            let calendar = Calendar.forma
+            let today = calendar.startOfDay(for: .now)
+            let days = hub.longDays
+            twins = twinMatches(days: days, today: today)
+            lines = capsuleLines(days: days, today: today, calendar: calendar)
+            helps = helpFindings(days: days, calendar: calendar)
+            pixels = yearPixels(today: today, calendar: calendar)
+        }
     }
 
     // MARK: Jahr in Pixeln, Was hat geholfen

@@ -78,7 +78,7 @@ final class ScreenTour: XCTestCase {
             XCTFail("Der Einstieg für \(title) fehlt")
             return
         }
-        button.tap()
+        if button.isHittable { button.tap() } else { button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         guard app.navigationBars[title].waitForExistence(timeout: 3) else {
             XCTFail("Die Detailseite \(title) fehlt")
             return
@@ -93,8 +93,10 @@ final class ScreenTour: XCTestCase {
         guard reveal(edit) else { return false }
         edit.tap()
         let toggle = el("tiles.layout")
-        for _ in 0..<12 where !(toggle.exists && toggle.isHittable) { app.swipeDown() }
-        let found = toggle.exists && toggle.isHittable
+        // Der Anpassen-Modus ist lang (jede Kachel mit Kopfzeile): erst nach oben, dann zur Sicherheit wieder nach unten.
+        for _ in 0..<16 where !isShown(toggle) { app.swipeDown() }
+        for _ in 0..<16 where !isShown(toggle) { app.swipeUp() }
+        let found = isShown(toggle)
         if found { toggle.tap() }
         finishEditing()
         return found
