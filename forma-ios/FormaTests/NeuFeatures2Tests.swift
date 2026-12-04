@@ -180,9 +180,14 @@ final class NeuFeatures2Tests: XCTestCase {
 
     func testHelpSmallEffectIsUnclear() {
         // Großer t-Wert durch viele Tage, aber der Unterschied liegt unter 0,5 Standardabweichungen.
-        let d = (0..<2000).map { i in
-            HelpDay(date: date(2020, 1, 1).addingTimeInterval(Double(i) * 86_400), tags: i % 2 == 0 ? ["Tee"] : [],
-                    outcome: 50 + Double(i % 10) * 3 + (i % 2 == 0 ? 1 : 0))
+        let start = date(2020, 1, 1)
+        var d: [HelpDay] = []
+        for i in 0..<2000 {
+            let even = i % 2 == 0
+            let tags: [String] = even ? ["Tee"] : []
+            let base: Double = 50 + Double(i % 10) * 3
+            let outcome: Double = base + (even ? 1 : 0)
+            d.append(HelpDay(date: start.addingTimeInterval(Double(i) * 86_400), tags: tags, outcome: outcome))
         }
         XCTAssertEqual(HelpAnalysis.auswerten(tage: d).first?.urteil, .unklar)
     }
