@@ -194,8 +194,8 @@ struct TodayView: View {
                 }
             }
             .background {
-                // Läuft nur, solange Today vorn liegt; sonst kein Zeitgeber und kein Akkuverbrauch.
-                if isToday, app.selectedTab == .today, scenePhase == .active, !app.showCoach, !app.showProfile {
+                // Läuft nur, solange Today vorn liegt; sonst kein Zeitgeber und kein Akkuverbrauch. Im UI-Rundgang aus: die laufende Animation hält XCUITest auf.
+                if isToday, !FormaApp.isUITest, app.selectedTab == .today, scenePhase == .active, !app.showCoach, !app.showProfile {
                     BodyWeatherScreenBackground(wetter: TodayWeather.make(snapshot: snapshot, stress: signals.stress))
                         .ignoresSafeArea()
                 }

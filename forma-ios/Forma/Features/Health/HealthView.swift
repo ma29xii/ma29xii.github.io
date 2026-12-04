@@ -49,7 +49,8 @@ struct HealthView: View {
                                     .navigationTransition(.zoom(sourceID: "health.age", in: zoom))
                             } label: {
                                 // Der Orb atmet im Takt des echten Ruhepulses (still bei „Bewegung reduzieren“).
-                                if let bpm = hub.longDays.last(where: { $0.restingHR != nil })?.restingHR {
+                                // Im UI-Rundgang aus: Eine endlose Animation hält die App „beschäftigt“, Wischen und Suchen laufen ins Leere.
+                                if !FormaApp.isUITest, let bpm = hub.longDays.last(where: { $0.restingHR != nil })?.restingHR {
                                     HealthAgeHero(outcome: age).livePulse(bpm: bpm)
                                 } else {
                                     HealthAgeHero(outcome: age)

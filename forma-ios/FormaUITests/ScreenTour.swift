@@ -175,8 +175,9 @@ final class ScreenTour: XCTestCase {
             guard openQuickAction(title) else { dismissSheet(); continue }
             shot(name)
             if title == "Essen planen" {
-                let shopping = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Einkauf")).firstMatch
-                if shopping.waitForExistence(timeout: 2) { shopping.tap(); sleep(1); shot("32b Einkaufsliste") }
+                // Der Segment-Knopf im Blatt; ein „Einkauf“-Knopf im Food-Tab dahinter ist verdeckt.
+                let shopping = app.segmentedControls.buttons["Einkauf"].firstMatch
+                if shopping.waitForExistence(timeout: 2), shopping.isHittable { shopping.tap(); sleep(1); shot("32b Einkaufsliste") }
             }
             dismissSheet(); dismissSheet()
         }
