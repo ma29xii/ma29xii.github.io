@@ -87,7 +87,7 @@ struct LiveWorkoutView: View {
                 ToolbarItem(placement: .principal) {
                     TimelineView(.periodic(from: workout.start, by: 1)) { ctx in
                         VStack(spacing: 0) {
-                            Text(workout.title).font(.system(size: 15, weight: .semibold))
+                            Text(workout.title).font(.system(.subheadline, weight: .semibold))
                             Text(Format.timer(Int(ctx.date.timeIntervalSince(workout.start)))).font(.formaCaption).monospacedDigit().foregroundStyle(Theme.textSecondary)
                         }
                     }
@@ -261,7 +261,7 @@ struct LiveWorkoutView: View {
             (wide ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())) {
                 Text(wide ? (set.isWarmup || set.isDrop ? number : "Satz \(number)") : number).font(.formaValue).foregroundStyle(set.isWarmup ? Theme.textTertiary : Theme.textSecondary).frame(width: wide ? nil : 40, alignment: .leading)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(Format.weight(set.weight, unit: app.weightUnit)).font(.system(size: 17, weight: .semibold)).monospacedDigit()
+                    Text(Format.weight(set.weight, unit: app.weightUnit)).font(.system(.body, weight: .semibold)).monospacedDigit()
                         .contentTransition(.numericText(value: set.weight))
                     if let previous = previousText(exIndex, setIndex), !set.done {
                         Text("vorher \(previous)").font(.formaMicro).foregroundStyle(Theme.textTertiary)
@@ -269,7 +269,7 @@ struct LiveWorkoutView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text("\(set.reps)").font(.system(size: 17, weight: .semibold)).monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
+                Text("\(set.reps)").font(.system(.body, weight: .semibold)).monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
                 Text(set.rir.map { $0 >= 4 ? "4+" : "\($0)" } ?? "–").font(.formaCaption).foregroundStyle(Theme.textSecondary).frame(width: wide ? nil : 36, alignment: .leading)
                 ZStack {
                     Circle().strokeBorder(Theme.textQuaternary, lineWidth: 1.5).opacity(set.done ? 0 : 1)
@@ -330,7 +330,7 @@ struct LiveWorkoutView: View {
                     .animation(.linear(duration: 1), value: remaining)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Pause").font(.formaCaptionStrong).foregroundStyle(Theme.textSecondary)
-                    Text(Format.timer(remaining)).font(.system(size: 34, weight: .semibold, design: .rounded)).monospacedDigit()
+                    Text(Format.timer(remaining)).font(.system(.largeTitle, design: .rounded, weight: .semibold)).monospacedDigit()
                         .contentTransition(.numericText(countsDown: true))
                         .accessibilityLabel("Noch \(remaining) Sekunden Pause")
                     if let next = workout.currentLabel {
@@ -357,7 +357,7 @@ struct LiveWorkoutView: View {
                 // Nur so viel anbieten, wie bis zur Obergrenze wirklich geht (Gegenprüfung 04 #7).
                 let extra = LiveWorkout.possibleExtension(15, remaining: remaining)
                 Button { workout.extendRest(by: extra) } label: {
-                    Text(extra > 0 ? "+\(extra) s" : "Maximum").font(.system(size: 16, weight: .semibold))
+                    Text(extra > 0 ? "+\(extra) s" : "Maximum").font(.system(.callout, weight: .semibold))
                         .frame(maxWidth: .infinity).frame(height: 52)
                         .background(Capsule().fill(Color.white.opacity(0.12)))
                 }
@@ -434,7 +434,7 @@ struct LiveWorkoutView: View {
                         // Antippen wählt, nochmal antippen hebt auf (Reserve ist optional, Codex A-18).
                         Button { workout.currentRIR = workout.currentRIR == i ? nil : i } label: {
                             Text(i == 4 ? "4+" : "\(i)")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.system(.subheadline, weight: .semibold))
                                 .frame(width: 44, height: 44)
                                 .foregroundStyle(workout.currentRIR == i ? Theme.onSelection : Theme.textSecondary)
                                 .background(RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
@@ -477,7 +477,7 @@ struct LiveWorkoutView: View {
             Button(action: minus) { Image(systemName: "minus").frame(width: 44, height: 44) }
                 .accessibilityLabel("Weniger \(unit)")
             VStack(spacing: 0) {
-                Text(value).font(.system(size: 22, weight: .semibold)).monospacedDigit().contentTransition(.numericText())
+                Text(value).font(.system(.title2, weight: .semibold)).monospacedDigit().contentTransition(.numericText())
                 Text(unit).font(.formaMicro).foregroundStyle(Theme.textTertiary)
             }
             .frame(maxWidth: .infinity)

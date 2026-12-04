@@ -16,7 +16,7 @@ struct TrainingTab: View {
     /// Als Blatt (Plus-Menü) präsentiert die Wurzel nicht über dem Blatt: dann zeigt die Seite Live-Training und Zusammenfassung selbst.
     @Environment(\.isPresented) private var isPresented
     @Query(sort: \Routine.createdAt) private var routines: [Routine]
-    @Query(sort: \WorkoutSession.start, order: .reverse) private var sessions: [WorkoutSession]
+    @Query(LiveWorkoutView.historyDescriptor) private var sessions: [WorkoutSession]
     @State private var path: [Route] = []
     @State private var routineToDelete: Routine?
     @State private var plan = TrainingPlan.load()

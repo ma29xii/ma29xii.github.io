@@ -11,7 +11,7 @@ enum ExerciseTips {
         "Fliegende am Kabel": ["Leichtes Gewicht, volle Dehnung ist wichtiger als Last.", "Höhe der Seilzüge ändert den Reiz: tiefer = obere Brust."],
         "Liegestütz": ["Zu leicht? Füße erhöhen oder Pause unten einlegen.", "Zu schwer? Hände auf eine Bank stellen."],
         "Schulterdrücken": ["Po fest, Rippen unten – so bleibt der Rücken ruhig.", "Stange knapp am Gesicht vorbeiführen."],
-        "Seitheben": ["Leichter nehmen, als du denkst. Saubere Wiederholungen zählen.", "Kleiner Finger leicht höher als der Daumen."],
+        "Seitheben": ["Leichter nehmen, als du denkst. Saubere Wiederholungen zählen.", "Nicht höher als bis zur Schulterhöhe heben."],
         "Face Pulls": ["Hohe Wiederholungen (12–20) passen am besten.", "Gut als Ausgleich zu viel Drücken."],
         "Arnold Press": ["Beim Hochdrücken die Handflächen aus der Drehung öffnen.", "Etwas leichter als normales Schulterdrücken wählen."],
         "Reverse Flys": ["Oberkörper vorbeugen, Rücken gerade, Nacken locker.", "Kleine Gewichte, die hinteren Schultern sind klein."],
@@ -28,7 +28,7 @@ enum ExerciseTips {
         "Beinpresse": ["Unteren Rücken immer am Polster lassen.", "Knie nicht ganz durchstrecken."],
         "Ausfallschritte": ["Großer Schritt, Oberkörper aufrecht.", "Vorderes Knie über dem Fuß halten."],
         "Beinstrecker": ["Langsam ablassen, oben kurz anspannen.", "Gut zum Aufwärmen der Knie vor Kniebeugen."],
-        "Beinbeuger": ["Hüfte bleibt am Polster.", "Negative Phase 3 Sekunden – dort wächst der Muskel."],
+        "Beinbeuger": ["Hüfte bleibt am Polster.", "Beim Zurückführen etwa 3 Sekunden Zeit lassen."],
         "Wadenheben": ["Unten voll dehnen, oben kurz halten.", "Wadenmuskeln mögen längere Spannung und viele Wiederholungen."],
         "Hip Thrust": ["Kinn zur Brust, Rippen unten – Po macht die Arbeit.", "Oben eine Sekunde fest zusammendrücken."],
         "Bulgarian Split Squat": ["Hinterer Fuß locker, vorderer trägt das Gewicht.", "Weiter vorn stehen = mehr Po, näher an der Bank = mehr Oberschenkel."],
@@ -43,7 +43,7 @@ enum ExerciseTips {
         "Seitstütz": ["Hüfte oben halten, Körper bildet eine Linie.", "Beide Seiten gleich lang halten."],
         "Hängendes Beinheben": ["Becken einrollen, nicht nur die Beine schwingen.", "Zu schwer? Mit gebeugten Knien."],
         "Cable Crunch": ["Rücken einrollen, die Hüfte bleibt ruhig.", "Seil am Kopf fixieren, Gewicht moderat."],
-        "Ab Wheel": ["Rücken rund, Bauch fest – nur so weit rollen, wie du kontrollierst.", "Von den Knien aus beginnen."]
+        "Ab Wheel": ["Becken eingerollt, Bauch fest – nur so weit rollen, wie du kontrollierst.", "Von den Knien aus beginnen."]
     ]
 }
 
@@ -86,7 +86,7 @@ struct ExerciseTargetChips: View {
                 ForEach(info.secondary) { chip($0.name, strong: false) }
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Hauptmuskeln: \(info.primary.map(\.name).joined(separator: ", ")). Hilfsmuskeln: \(info.secondary.map(\.name).joined(separator: ", "))")
+            .accessibilityLabel("Hauptmuskeln: \(info.primary.map(\.name).joined(separator: ", "))." + (info.secondary.isEmpty ? "" : " Hilfsmuskeln: \(info.secondary.map(\.name).joined(separator: ", "))."))
         }
     }
 

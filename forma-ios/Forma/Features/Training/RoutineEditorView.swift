@@ -4,7 +4,7 @@ import SwiftData
 struct RoutineEditorView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppState.self) private var app
-    @Query(sort: \WorkoutSession.start, order: .reverse) private var sessions: [WorkoutSession]
+    @Query(LiveWorkoutView.historyDescriptor) private var sessions: [WorkoutSession]
     @Query private var allRoutines: [Routine]
     @Environment(\.dismiss) private var dismiss
     @Bindable var routine: Routine

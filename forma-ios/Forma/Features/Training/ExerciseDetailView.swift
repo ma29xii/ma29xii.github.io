@@ -10,6 +10,14 @@ struct ExerciseDetailView: View {
     @State private var tab: DetailTab?
     @State private var tappedMuscle: Muscle?
 
+    /// Lädt nur Trainings, in denen die Übung vorkommt (statt der ganzen Historie).
+    init(exercise: Exercise) {
+        self.exercise = exercise
+        let name = exercise.name
+        _sessions = Query(filter: #Predicate<WorkoutSession> { $0.sets.contains { $0.exerciseName == name } },
+                          sort: [SortDescriptor(\.start)])
+    }
+
     enum DetailTab: Hashable { case guide, history }
 
     private var points: [(Date, Double)] {
