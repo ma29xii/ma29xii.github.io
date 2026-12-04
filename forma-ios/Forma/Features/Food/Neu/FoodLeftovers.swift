@@ -22,14 +22,36 @@ enum FoodLeftovers {
             .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
     }
 
-    /// „Hähnchen“ passt auf „Hähnchenbrust“ und „Reis“ auf „Basmatireis“; sehr kurze Wörter nur bei Gleichheit.
+    /// Vorsilben, die aus der Zutat etwas anderes machen: „Seelachs“ ist kein „Lachs“, „Süßkartoffel“ keine „Kartoffel“.
+    private static let variantPrefixes: Set<String> = ["see", "süß"]
+
+    /// Vergleicht Wörter statt Buchstabenfolgen: Mehrzahl und Einzahl sind gleich („Tomate“ ~ „Tomaten“), Zusammensetzungen
+    /// passen am Anfang oder Ende („Hähnchen“ ~ „Hähnchenbrust“, „Reis“ ~ „Basmatireis“), nie bei sehr kurzen Wörtern.
+    /// Bei mehreren Wörtern zählt das letzte („Rote Linsen“ ~ „Linsen“).
     nonisolated static func matches(_ have: String, _ need: String) -> Bool {
-        let a = have.lowercased().trimmingCharacters(in: .whitespaces)
-        let b = need.lowercased().trimmingCharacters(in: .whitespaces)
-        guard !a.isEmpty, !b.isEmpty else { return false }
+        guard let head = words(need).last.map(stem) else { return false }
+        return words(have).contains { wordMatches(stem($0), head) }
+    }
+
+    nonisolated private static func words(_ text: String) -> [String] {
+        text.lowercased().split { !$0.isLetter }.map(String.init)
+    }
+
+    /// Schneidet Mehrzahl- und Fallendungen ab (Kartoffeln → kartoffel, Eier → ei).
+    nonisolated private static func stem(_ word: String) -> String {
+        for suffix in ["en", "er", "n", "e", "s"] where word.hasSuffix(suffix) && word.count - suffix.count >= 2 {
+            return String(word.dropLast(suffix.count))
+        }
+        return word
+    }
+
+    nonisolated private static func wordMatches(_ a: String, _ b: String) -> Bool {
         if a == b { return true }
-        guard a.count >= 3, b.count >= 3 else { return false }
-        return a.contains(b) || b.contains(a)
+        let (short, long) = a.count <= b.count ? (a, b) : (b, a)
+        guard short.count >= 3 else { return false }
+        if long.hasPrefix(short) { return true }
+        guard long.hasSuffix(short) else { return false }
+        return !variantPrefixes.contains(String(long.dropLast(short.count)))
     }
 
     /// Die besten Rezepte für die vorhandenen Zutaten: erst nach Treffern, dann nach wenigen fehlenden.

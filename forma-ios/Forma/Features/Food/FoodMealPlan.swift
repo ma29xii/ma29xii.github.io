@@ -124,7 +124,32 @@ enum MealPlanLogic {
                      kcal: 900, protein: 65, carbs: 100),
         MealPlanDish(name: "Kichererbsen-Bowl mit Feta und Ei",
                      ingredients: ["Kichererbsen", "Feta", "Eier", "Gurke", "Quinoa"],
-                     kcal: 1_050, protein: 55, carbs: 115)
+                     kcal: 1_050, protein: 55, carbs: 115),
+        // Deutsche Küche, vegetarisch und schnell (Mengen je großem Teller: Eiweiß aus 300 g Fleisch/Fisch, 250–400 g Quark, 6 Eiern usw.).
+        MealPlanDish(name: "Pellkartoffeln mit Kräuterquark und Gurkensalat",
+                     ingredients: ["Kartoffeln", "Magerquark", "Gurke", "Leinöl", "Schnittlauch"],
+                     kcal: 900, protein: 60, carbs: 95),
+        MealPlanDish(name: "Spinat-Rührei mit Bratkartoffeln",
+                     ingredients: ["Eier", "Spinat", "Kartoffeln", "Zwiebeln", "Hüttenkäse"],
+                     kcal: 1_000, protein: 62, carbs: 70),
+        MealPlanDish(name: "Quark-Pfannkuchen mit Beeren",
+                     ingredients: ["Eier", "Magerquark", "Haferflocken", "Beeren", "Skyr"],
+                     kcal: 900, protein: 58, carbs: 85),
+        MealPlanDish(name: "Linseneintopf mit Räuchertofu",
+                     ingredients: ["Tellerlinsen", "Räuchertofu", "Karotten", "Sellerie", "Kartoffeln"],
+                     kcal: 1_100, protein: 70, carbs: 125),
+        MealPlanDish(name: "Putenschnitzel mit Kartoffelsalat",
+                     ingredients: ["Putenschnitzel", "Kartoffeln", "Gurke", "Senf", "Joghurt"],
+                     kcal: 1_200, protein: 80, carbs: 90),
+        MealPlanDish(name: "Tofu-Gemüse-Pfanne mit Edamame",
+                     ingredients: ["Tofu", "Edamame", "Paprika", "Reis", "Sojasauce"],
+                     kcal: 950, protein: 67, carbs: 95),
+        MealPlanDish(name: "Seelachs mit Senfsauce und Kartoffelpüree",
+                     ingredients: ["Seelachs", "Kartoffeln", "Senf", "Karotten", "Milch"],
+                     kcal: 900, protein: 62, carbs: 85),
+        MealPlanDish(name: "Matjes mit Pellkartoffeln und Quarkdip",
+                     ingredients: ["Matjes", "Kartoffeln", "Magerquark", "Zwiebeln", "Gurke"],
+                     kcal: 1_000, protein: 65, carbs: 75)
     ]
 
     /// Wählt das Rezept, dessen Größe dem Ziel am nächsten liegt, und skaliert es in 0,05-Portionen auf das Ziel.

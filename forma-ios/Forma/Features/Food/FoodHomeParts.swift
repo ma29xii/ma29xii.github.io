@@ -22,7 +22,8 @@ struct FoodDayStrip: View {
     private var show: Bool { revealed || reduceMotion }
 
     var body: some View {
-        let shape = Capsule()
+        // Bei großer Schrift darf der Text umbrechen; eine Kapsel würde ihn abschneiden.
+        let shape = RoundedRectangle(cornerRadius: typeSize.isAccessibilitySize ? 28 : 100, style: .continuous)
         Group {
             if typeSize.isAccessibilitySize {
                 VStack(spacing: 0) {
@@ -57,6 +58,14 @@ struct FoodDayStrip: View {
         .animation(reduceMotion ? nil : .smooth(duration: 0.8), value: value)
     }
 
+    /// Wert und Ziel nebeneinander, bei großer Schrift untereinander.
+    private func waterTexts<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: Space.s2))
+        return layout { content() }
+    }
+
     private var waterButton: some View {
         let fraction = waterTarget > 0 ? waterMl / waterTarget : 0
         return Button(action: addWater) {
@@ -65,16 +74,19 @@ struct FoodDayStrip: View {
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(Theme.accent)
                     .accessibilityHidden(true)
-                Text(FoodText.liters(waterMl))
-                    .font(.formaValue)
-                    .formaNumberTransition(waterMl)
-                Text("/ " + FoodText.liters(waterTarget))
-                    .font(.formaCaption)
-                    .foregroundStyle(Theme.textTertiary)
+                waterTexts {
+                    Text(FoodText.liters(waterMl))
+                        .font(.formaValue)
+                        .formaNumberTransition(waterMl)
+                    Text("/ " + FoodText.liters(waterTarget))
+                        .font(.formaCaption)
+                        .foregroundStyle(Theme.textTertiary)
+                }
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.7)
             .padding(.horizontal, Space.s3)
+            .padding(.vertical, typeSize.isAccessibilitySize ? Space.s2 : 0)
             .frame(maxWidth: .infinity, minHeight: 48)
             .background(alignment: .leading) { fill(fraction) }
             .contentShape(Rectangle())
@@ -112,9 +124,10 @@ struct FoodDayStrip: View {
                         .font(.formaValue)
                         .foregroundStyle(state == nil ? Theme.textSecondary : Theme.textPrimary)
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.7)
                 .padding(.horizontal, Space.s3)
+                .padding(.vertical, typeSize.isAccessibilitySize ? Space.s2 : 0)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .background(alignment: .leading) { fill(state?.fraction ?? 0) }
                 .contentShape(Rectangle())

@@ -7,7 +7,7 @@ struct FoodTemplateSheet: View {
     let day: Date
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \FoodLibraryItem.createdAt, order: .reverse) private var library: [FoodLibraryItem]
+    @Query(FoodLibrary.libraryDescriptor) private var library: [FoodLibraryItem]
     @State private var saveError = false
 
     private var templates: [FoodLibraryItem] { library.filter { $0.kind == .template } }
@@ -78,7 +78,7 @@ struct FoodTemplateSheet: View {
 /// Eigene Lebensmittel bearbeiten, Rezepte und Vorlagen löschen.
 struct FoodLibraryManageView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \FoodLibraryItem.createdAt, order: .reverse) private var library: [FoodLibraryItem]
+    @Query(FoodLibrary.libraryDescriptor) private var library: [FoodLibraryItem]
     @State private var saveError = false
 
     var body: some View {

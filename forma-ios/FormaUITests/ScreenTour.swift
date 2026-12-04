@@ -155,6 +155,15 @@ final class ScreenTour: XCTestCase {
             shot("33c Food Zur Mahlzeit")
             dismissSheet()
         } else { XCTFail("Das „+“ an der Hauptmahlzeit fehlt") }
+        // Das „…“-Menü der Mahlzeit (Von gestern übernehmen, Vorlagen) ist sichtbar und nicht nur per Langdruck erreichbar.
+        let more = el("food.more.dinner")
+        if more.waitForExistence(timeout: 3) {
+            more.tap()
+            sleep(1)
+            shot("33d Food Mahlzeit-Menü")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+            sleep(1)
+        } else { XCTFail("Das „…“-Menü an der Hauptmahlzeit fehlt") }
         let water = el("food.water")
         if water.waitForExistence(timeout: 3) { water.tap(); shot("31d Food Wasser getippt") } else { XCTFail("Wasser-Leiste fehlt") }
         let fasting = el("food.fasting")
@@ -190,6 +199,26 @@ final class ScreenTour: XCTestCase {
                 // Der Segment-Knopf im Blatt; ein „Einkauf“-Knopf im Food-Tab dahinter ist verdeckt.
                 let shopping = app.segmentedControls.buttons["Einkauf"].firstMatch
                 if shopping.waitForExistence(timeout: 2), shopping.isHittable { shopping.tap(); sleep(1); shot("32b Einkaufsliste") }
+                // Einkauf starten und Teilen gibt es nur mit offenen Artikeln; ohne Plan fehlen sie, das ist kein Fehler.
+                if el("shopping.start").exists { shot("32c Einkauf starten") }
+                let share = app.buttons["Einkaufsliste teilen"].firstMatch
+                if reveal(share, swipes: 3) { shot("32d Einkauf teilen") }
+                let planMode = app.segmentedControls.buttons["Plan"].firstMatch
+                if planMode.waitForExistence(timeout: 2), planMode.isHittable { planMode.tap(); sleep(1) }
+                let leftovers = el("plan.leftovers")
+                if reveal(leftovers, swipes: 4) {
+                    leftovers.tap()
+                    sleep(1)
+                    shot("32e Reste verwerten")
+                    let input = el("leftovers.input")
+                    if input.waitForExistence(timeout: 2) {
+                        input.tap()
+                        input.typeText("Reis, Hähnchen, Brokkoli")
+                        sleep(1)
+                        shot("32f Reste Vorschlag")
+                    }
+                    dismissSheet()
+                } else { XCTFail("„Reste verwerten“ fehlt im Plan-Blatt") }
             }
             dismissSheet(); dismissSheet()
         }

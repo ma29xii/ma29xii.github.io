@@ -43,6 +43,16 @@ final class F14FoodNeuTests: XCTestCase {
         XCTAssertTrue(FoodLeftovers.matches("ei", "Ei"))
     }
 
+    func testMatchingWorksOnWordsNotLetters() {
+        XCTAssertTrue(FoodLeftovers.matches("Tomate", "Tomaten"))
+        XCTAssertTrue(FoodLeftovers.matches("Ei", "Eier"))
+        XCTAssertTrue(FoodLeftovers.matches("Linsen", "Rote Linsen"))
+        XCTAssertTrue(FoodLeftovers.matches("Beeren", "Erdbeeren"))
+        XCTAssertFalse(FoodLeftovers.matches("Lachs", "Seelachs"), "anderer Fisch")
+        XCTAssertFalse(FoodLeftovers.matches("Kartoffeln", "Süßkartoffeln"), "andere Knolle")
+        XCTAssertFalse(FoodLeftovers.matches("Gurke", "Reis"))
+    }
+
     func testSuggestionNeedsTwoIngredientsAndShowsWhatIsMissing() throws {
         let result = FoodLeftovers.suggest(have: ["Hähnchen", "Reis", "Brokkoli"])
         let top = try XCTUnwrap(result.first)

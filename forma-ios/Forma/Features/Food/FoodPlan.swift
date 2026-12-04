@@ -114,7 +114,7 @@ enum ShoppingGroup: Int, CaseIterable, Sendable {
 /// Gesammelte Menge eines Lebensmittels in Gramm, Milliliter oder Portionen.
 struct ShoppingQuantity: Equatable, Sendable {
     /// `meals`: Zutat eines geplanten Gerichts ohne Mengenangabe; der Wert zählt die Mahlzeiten, für die sie gebraucht wird.
-    enum Kind: String, Sendable { case grams, milliliters, servings, meals }
+    enum Kind: String, Sendable { case grams, milliliters, servings, meals, pieces }
 
     let kind: Kind
     var value: Double
@@ -127,6 +127,8 @@ struct ShoppingQuantity: Equatable, Sendable {
             return value >= 1_000 ? FoodText.liters(value) : FoodText.number(value.rounded()) + " ml"
         case .servings:
             return value == 1 ? "1 Portion" : FoodText.number(value, digits: 2) + " Portionen"
+        case .pieces:
+            return FoodText.number(max(1, value.rounded(.up))) + " Stück"
         case .meals:
             let count = max(1, Int(value.rounded(.up)))
             return count == 1 ? "für 1 Mahlzeit" : "für \(count) Mahlzeiten"
@@ -260,7 +262,8 @@ enum FoodPlanLogic {
                     .filter { !$0.isEmpty }
                 if !ingredients.isEmpty {
                     for name in ingredients {
-                        add(name: name, brand: nil, quantity: ShoppingQuantity(kind: .meals, value: entry.amount), entry: entry)
+                        let amount = FoodRecipeAmounts.quantity(dish: entry.product.name, ingredient: name, portions: entry.amount)
+                        add(name: name, brand: nil, quantity: amount ?? ShoppingQuantity(kind: .meals, value: entry.amount), entry: entry)
                     }
                     continue
                 }

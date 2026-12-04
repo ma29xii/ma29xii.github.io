@@ -246,7 +246,7 @@ struct FoodRecipeView: View {
 private struct FoodProductPicker: View {
     let onPick: (FoodProduct) -> Void
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \FoodLibraryItem.createdAt, order: .reverse) private var library: [FoodLibraryItem]
+    @Query(FoodLibrary.libraryDescriptor) private var library: [FoodLibraryItem]
     @Query(FoodLibrary.recentDescriptor) private var entries: [FoodEntry]
     @State private var cached: [FoodProduct] = []
     @State private var query = ""
@@ -308,6 +308,13 @@ enum FoodLibrary {
     static func newestWeights(limit: Int) -> FetchDescriptor<FoodWeightEntry> {
         var descriptor = FetchDescriptor<FoodWeightEntry>(sortBy: [SortDescriptor(\.date, order: .reverse)])
         descriptor.fetchLimit = limit
+        return descriptor
+    }
+
+    /// Die eigenen Favoriten, Lebensmittel, Rezepte und Vorlagen, neueste zuerst. 500 sind weit mehr als je gepflegt werden.
+    static var libraryDescriptor: FetchDescriptor<FoodLibraryItem> {
+        var descriptor = FetchDescriptor<FoodLibraryItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        descriptor.fetchLimit = 500
         return descriptor
     }
 
@@ -385,7 +392,7 @@ struct FoodFavoriteButton: View {
 /// Favoriten, eigene Lebensmittel und Rezepte, Zuletzt und Häufig – ohne Netz sofort da.
 struct FoodMineSections: View {
     let onPick: (FoodProduct) -> Void
-    @Query(sort: \FoodLibraryItem.createdAt, order: .reverse) private var library: [FoodLibraryItem]
+    @Query(FoodLibrary.libraryDescriptor) private var library: [FoodLibraryItem]
     @Query(FoodLibrary.recentDescriptor) private var entries: [FoodEntry]
 
     var body: some View {

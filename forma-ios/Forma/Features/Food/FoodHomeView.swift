@@ -86,6 +86,8 @@ private struct FoodHomeContent: View {
     @State private var training = FoodTrainingContext()
     @State private var shortContent = false
     @State private var nothingToCopy: String?
+    @State private var hasAnyMeal = false
+    @State private var hasAnyPlan = false
     @State private var scroll = FoodScrollState()
     @State private var waterTaps = 0
     @State private var deleteError = false
@@ -163,6 +165,20 @@ private struct FoodHomeContent: View {
             .id(entrance)
             .formaAppear(index: 0)
             .foodRow(top: Space.s3, bottom: Space.s5)
+
+            if isToday, !hub.isSample, !app.isDemo {
+                let steps = FoodOnboarding.steps(hasGoal: proteinGoal > 0 || weight > 0, hasMeal: hasAnyMeal, hasPlan: hasAnyPlan)
+                if FoodOnboarding.isActive(steps) {
+                    FoodOnboardingView(steps: steps) { kind in
+                        switch kind {
+                        case .goal: route = .goals
+                        case .meal: addRequest = FoodAddRequest(meal: nil)
+                        case .plan: route = .plan
+                        }
+                    }
+                    .foodRow(top: 0, bottom: Space.s4)
+                }
+            }
 
             if isToday {
                 FoodDayStrip(waterMl: drunk, waterTarget: waterTarget,
@@ -245,7 +261,8 @@ private struct FoodHomeContent: View {
             }
         }
         .onDisappear { app.coachPillVisible = true }
-        .onAppear { training = FoodTrainingContext.load(routines: routines) }
+        .onAppear { training = FoodTrainingContext.load(routines: routines); refreshOnboarding() }
+        .task(id: entries.count + planned.count) { refreshOnboarding() }
         .onChange(of: routines.count) { _, _ in training = FoodTrainingContext.load(routines: routines) }
         // Tipp auf die Einkaufs-Erinnerung öffnet die Liste.
         .onChange(of: FoodShoppingRoute.shared.requested, initial: true) { _, requested in
@@ -406,6 +423,16 @@ private struct FoodHomeContent: View {
                 Label("Als Vorlage sichern", systemImage: "square.and.arrow.down")
             }
         }
+    }
+
+    /// Gab es je einen Eintrag oder Plan? Nur ein Datensatz wird gelesen.
+    private func refreshOnboarding() {
+        var meal = FetchDescriptor<FoodEntry>()
+        meal.fetchLimit = 1
+        var plan = FetchDescriptor<FoodPlanItem>()
+        plan.fetchLimit = 1
+        hasAnyMeal = ((try? context.fetch(meal))?.isEmpty ?? true) == false
+        hasAnyPlan = ((try? context.fetch(plan))?.isEmpty ?? true) == false
     }
 
     private func copyMeal(_ meal: FoodMeal) {

@@ -42,7 +42,6 @@ struct FoodTrainingContext: Equatable, Sendable {
     var names: [String: String] = [:]
 
     /// Mehr Routinen braucht der Plan nicht: höchstens eine je Wochentag, dazu etwas Luft.
-    @MainActor
     static var routineDescriptor: FetchDescriptor<Routine> {
         var descriptor = FetchDescriptor<Routine>(sortBy: [SortDescriptor(\.createdAt)])
         descriptor.fetchLimit = 60
