@@ -54,12 +54,22 @@ final class ScreenTour: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    /// Antippbar, oder zumindest ganz im sichtbaren Bereich (zwischen Kopf und Dock). Kacheln ohne Kasten melden
+    /// `isHittable` nicht immer zuverlässig, obwohl sie sichtbar sind; Antippen geht über die Mitte der Fläche.
+    private func isShown(_ element: XCUIElement) -> Bool {
+        guard element.exists else { return false }
+        if element.isHittable { return true }
+        let window = app.windows.firstMatch.frame
+        let frame = element.frame
+        return frame.height > 0 && frame.minY >= window.minY + 60 && frame.maxY <= window.maxY - 110
+    }
+
     private func reveal(_ element: XCUIElement, swipes: Int = 10) -> Bool {
         for _ in 0..<swipes {
-            if element.exists && element.isHittable { return true }
+            if isShown(element) { return true }
             app.swipeUp()
         }
-        return element.exists && element.isHittable
+        return isShown(element)
     }
 
     private func captureDetail(_ id: String, title: String, screenshot: String) {
@@ -337,8 +347,11 @@ final class ScreenTour: XCTestCase {
         app.swipeDown(); app.swipeDown(); app.swipeDown()
         captureDetail("health.metric.hrv", title: "HRV", screenshot: "15 HRV")
         let edit = app.buttons["tiles.edit"]
-        if reveal(edit) {
-            edit.tap()
+        // Der unsichtbare Einstieg gilt für XCUITest oft als „nicht antippbar“, obwohl er im Bild liegt; dann per Koordinate.
+        let reached = reveal(edit)
+        let onScreen = edit.exists && edit.frame.minY >= 0 && edit.frame.maxY <= app.frame.height
+        if reached || onScreen {
+            if edit.isHittable { edit.tap() } else { edit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
             XCTAssertFalse(app.sheets.firstMatch.exists)
             shot("14c Health bearbeiten")
             finishEditing()
