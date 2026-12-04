@@ -5,21 +5,148 @@ import SwiftUI
 /// Erscheint nur mit echten Daten und mindestens 14 Tagen Historie (Tag-Zwilling) beziehungsweise passendem Vergleichstag.
 struct HealthInsightsSection: View {
     @Environment(DataHub.self) private var hub
+    @State private var journal: [String: Set<JournalTag>] = [:]
+    @State private var pickedPixel: YearPixels.Zelle?
 
     var body: some View {
-        if !hub.isSample {
-            let calendar = Calendar.forma
-            let today = calendar.startOfDay(for: .now)
-            let days = hub.longDays
-            let twins = twinMatches(days: days, today: today)
-            let lines = capsuleLines(days: days, today: today, calendar: calendar)
-            if !twins.isEmpty || !lines.isEmpty {
-                VStack(alignment: .leading, spacing: Space.s5) {
-                    if let best = twins.first { twin(best, all: twins) }
-                    if !lines.isEmpty { capsule(lines) }
+        Group {
+            if !hub.isSample {
+                let calendar = Calendar.forma
+                let today = calendar.startOfDay(for: .now)
+                let days = hub.longDays
+                let twins = twinMatches(days: days, today: today)
+                let lines = capsuleLines(days: days, today: today, calendar: calendar)
+                let pixels = yearPixels(today: today, calendar: calendar)
+                let helps = helpFindings(days: days, calendar: calendar)
+                if !twins.isEmpty || !lines.isEmpty || !pixels.isEmpty || !helps.isEmpty {
+                    VStack(alignment: .leading, spacing: Space.s5) {
+                        if !helps.isEmpty { help(helps) }
+                        if let best = twins.first { twin(best, all: twins) }
+                        if !lines.isEmpty { capsule(lines) }
+                        if !pixels.isEmpty { year(pixels) }
+                    }
+                    .accessibilityIdentifier("health.insights")
                 }
-                .accessibilityIdentifier("health.insights")
             }
+        }
+        .task { journal = JournalStore.standard.load() }
+    }
+
+    // MARK: Jahr in Pixeln, Was hat geholfen
+
+    /// Je Tag der Mittelwert aus eingefrorenem Erholungs- und Schlafwert. Erst ab 7 Tagen mit Wert sichtbar.
+    private func yearPixels(today: Date, calendar: Calendar) -> [YearPixels.Zelle] {
+        var scored = 0
+        let pixelDays: [PixelDay] = (0..<371).map { offset in
+            let date = today.adding(days: -offset)
+            let parts = hub.snapshot(on: date).map { [$0.recovery, $0.sleepScore].compactMap { $0.map(Double.init) } } ?? []
+            let score = parts.isEmpty ? nil : parts.reduce(0, +) / Double(parts.count)
+            if score != nil { scored += 1 }
+            return PixelDay(date: date, score: score)
+        }
+        guard scored >= 7 else { return [] }
+        return YearPixels.zellen(tage: pixelDays, ende: today, calendar: calendar)
+    }
+
+    /// Eigene Tags (Journal) gegen die HRV am Folgetag. Nur klare Befunde und „unklar“; „zu wenig“ bleibt unsichtbar.
+    private func helpFindings(days: [DayMetrics], calendar: Calendar) -> [HelpAnalysis.Befund] {
+        guard !journal.isEmpty else { return [] }
+        let hrvByDay = Dictionary(days.compactMap { day in day.hrv.map { (day.date, $0) } }, uniquingKeysWith: { _, last in last })
+        let helpDays = days.map { day in
+            HelpDay(date: day.date,
+                    tags: Set((journal[DaySnapshotStore.key(day.date, calendar: calendar)] ?? []).map(\.title)),
+                    outcome: hrvByDay[day.date.adding(days: 1)])
+        }
+        return HelpAnalysis.auswerten(tage: helpDays).filter { $0.urteil != .zuWenig }
+    }
+
+    private func year(_ cells: [YearPixels.Zelle]) -> some View {
+        let columns = 53
+        return VStack(alignment: .leading, spacing: Space.s2) {
+            DashboardHeading(title: "Dein Jahr")
+            Canvas { context, size in
+                let width = size.width / CGFloat(columns), height = size.height / 7
+                for cell in cells {
+                    let rect = CGRect(x: CGFloat(cell.spalte) * width + 1, y: CGFloat(cell.zeile) * height + 1,
+                                      width: max(1, width - 2), height: max(1, height - 2))
+                    context.fill(Path(roundedRect: rect, cornerRadius: 2),
+                                 with: .color(YearPixels.farbe(cell.score.map(YearPixels.wetter))))
+                }
+                if let picked = pickedPixel {
+                    let rect = CGRect(x: CGFloat(picked.spalte) * width, y: CGFloat(picked.zeile) * height, width: width, height: height)
+                    context.stroke(Path(roundedRect: rect, cornerRadius: 2), with: .color(Theme.textPrimary), lineWidth: 1.5)
+                }
+            }
+            .aspectRatio(CGFloat(columns) / 7, contentMode: .fit)
+            .overlay {
+                GeometryReader { proxy in
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture(coordinateSpace: .local) { point in
+                            guard let hit = YearPixels.zelle(at: point, size: proxy.size, wochen: columns) else { return }
+                            pickedPixel = cells.first { $0.spalte == hit.spalte && $0.zeile == hit.zeile }
+                        }
+                }
+            }
+            .sensoryFeedback(.selection, trigger: pickedPixel?.date)
+            Group {
+                if let picked = pickedPixel {
+                    Text("\(picked.date.formatted(.dateTime.weekday(.wide).day().month(.wide))): \(picked.score.map { YearPixels.wetter(score: $0).titel } ?? "keine Daten")")
+                } else {
+                    Text("Tippe auf einen Tag.").foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .font(.formaCaption)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Dein Jahr in Pixeln: \(YearPixels.verteilung(cells).map { "\($0.value) Tage \($0.key.titel)" }.sorted().joined(separator: ", "))")
+        .accessibilityIdentifier("health.year")
+    }
+
+    private func help(_ findings: [HelpAnalysis.Befund]) -> some View {
+        VStack(alignment: .leading, spacing: Space.s2) {
+            DashboardHeading(title: "Was hat wirklich geholfen?")
+            ForEach(findings.prefix(5)) { finding in
+                HStack(alignment: .firstTextBaseline, spacing: Space.s3) {
+                    Image(systemName: helpSymbol(finding.urteil))
+                        .foregroundStyle(helpTint(finding.urteil))
+                        .frame(width: 22)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(finding.tag).font(.formaRowTitle)
+                        Text(helpLine(finding)).font(.formaCaption).foregroundStyle(Theme.textSecondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Text("HRV am Folgetag, aus deinen eigenen Tagen. Ein Hinweis, kein Beweis.")
+                .font(.formaMicro)
+                .foregroundStyle(Theme.textTertiary)
+        }
+        .accessibilityIdentifier("health.help")
+    }
+
+    private func helpSymbol(_ verdict: HelpAnalysis.Urteil) -> String {
+        switch verdict {
+        case .hilft: "arrow.up.circle"
+        case .schadet: "arrow.down.circle"
+        case .unklar, .zuWenig: "questionmark.circle"
+        }
+    }
+
+    private func helpTint(_ verdict: HelpAnalysis.Urteil) -> Color {
+        switch verdict {
+        case .hilft: Theme.younger
+        case .schadet: Theme.older
+        case .unklar, .zuWenig: Theme.textSecondary
+        }
+    }
+
+    private func helpLine(_ finding: HelpAnalysis.Befund) -> String {
+        switch finding.urteil {
+        case .unklar, .zuWenig: "Kein erkennbarer Unterschied (\(finding.mit) Tage)."
+        case .hilft, .schadet:
+            "\(finding.differenz >= 0 ? "+" : "−")\(Format.number(abs(finding.differenz), decimals: 1)) ms gegenüber Tagen ohne (\(finding.mit) Tage)."
         }
     }
 
