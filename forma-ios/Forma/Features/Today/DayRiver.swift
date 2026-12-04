@@ -61,6 +61,8 @@ struct DayRiverModel: Equatable {
 struct DayRiver: View {
     @Query private var meals: [FoodEntry]
     @State private var width: CGFloat = 0
+    @State private var showsWheel = false
+    @State private var wheelMinute = 0
     let signals: DaySignals
     let now: Date
     /// Antippen einer Marke (Band oder Legende) öffnet das passende Detail.
@@ -154,7 +156,37 @@ struct DayRiver: View {
                 .accessibilityIdentifier("today.dayRiver." + kind.rawValue)
             }
             Spacer(minLength: 0)
+            Button {
+                let cal = Calendar.forma
+                wheelMinute = Int(now.timeIntervalSince(cal.startOfDay(for: now)) / 60) / TimeWheel.schritt * TimeWheel.schritt
+                showsWheel = true
+            } label: {
+                Label("Zeitrad", systemImage: "clock")
+                    .font(.formaCaption)
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("today.dayRiver.wheel")
         }
+        .sheet(isPresented: $showsWheel) {
+            VStack(spacing: Space.s5) {
+                TimeWheelView(minute: $wheelMinute, beschriftung: wheelLabel(model))
+                    .padding(.top, Space.s5)
+                Button("Fertig") { showsWheel = false }
+                    .buttonStyle(.glass)
+                    .frame(minHeight: 44)
+            }
+            .frame(maxWidth: .infinity)
+            .presentationDetents([.medium])
+            .presentationDragIndicator(.visible)
+        }
+    }
+
+    /// Was zur gewählten Uhrzeit im Tagesfluss steht („Schlaf“, „Training“ …); sonst leer.
+    private func wheelLabel(_ model: DayRiverModel) -> String {
+        model.kind(at: Double(wheelMinute) / 1440).map(Self.name) ?? ""
     }
 
     nonisolated static func name(_ kind: DayRiverModel.Kind) -> String {

@@ -46,7 +46,7 @@ enum TodayTile: String, TileKind {
     case bodyWeather, coach, readiness, bodySignals, healthMonitor, stress, energy, weekly, metrics, sleepPlan, hydration
     case sleepDebt, calmTime, streak
     case morningBriefing, mission, autoWorkout, experiment, weekPlan
-    case periodReview, energyCurve
+    case periodReview, energyCurve, morningDial
 
     var id: String { rawValue }
 
@@ -54,6 +54,7 @@ enum TodayTile: String, TileKind {
         switch self {
         case .bodyWeather: "Körper-Wetter"
         case .energyCurve: "Energie-Kurve"
+        case .morningDial: "Morgen-Regler"
         case .coach: "Coach"
         case .readiness: "Bereit für"
         case .bodySignals: "Körpersignale"
@@ -79,6 +80,7 @@ enum TodayTile: String, TileKind {
         switch self {
         case .bodyWeather: "cloud.sun"
         case .energyCurve: "bolt.horizontal"
+        case .morningDial: "moon.stars"
         case .coach: "sparkle"
         case .readiness: "figure.run"
         case .bodySignals: "thermometer.medium"
