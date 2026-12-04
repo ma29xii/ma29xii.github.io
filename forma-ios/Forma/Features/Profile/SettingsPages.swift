@@ -20,12 +20,16 @@ struct SettingsRow: View {
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.cardRaised))
                 .accessibilityHidden(true)
             Text(title).foregroundStyle(Theme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Space.s2)
             if let dot {
                 Circle().fill(dot).frame(width: 12, height: 12).accessibilityHidden(true)
             }
             if let detail {
-                Text(detail).font(.formaBody).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                // Kein lineLimit: bei AX5 muss der Wert umbrechen dürfen statt abgeschnitten zu werden.
+                Text(detail).font(.formaBody).foregroundStyle(Theme.textSecondary)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if external {
                 Image(systemName: "arrow.up.right")
@@ -176,7 +180,7 @@ struct SettingsSourcesPage: View {
         NavigationLink {
             HealthBridgeSetup()
         } label: {
-            Label(hub.bridge.lastImport == nil ? "Per Kurzbefehl einrichten" : "Kurzbefehl-Übergabe", systemImage: "arrow.triangle.branch")
+            Label(LocalizedStringKey(hub.bridge.lastImport == nil ? "Per Kurzbefehl einrichten" : "Kurzbefehl-Übergabe"), systemImage: "arrow.triangle.branch")
         }
         .frame(minHeight: 44)
         .accessibilityIdentifier("profile.applehealth.bridge")
@@ -184,10 +188,10 @@ struct SettingsSourcesPage: View {
 
     private func appleTitle(_ status: DataHub.AppleHealthStatus) -> String {
         switch status {
-        case .unavailable: "Nicht freigeschaltet"
-        case .disconnected: "Nicht verbunden"
-        case .connected(let last): last.map { "Verbunden · abgeglichen \(ProfileText.stamp($0, now: .now))" } ?? "Verbunden"
-        case .problem: "Problem beim Abgleich"
+        case .unavailable: String(localized: "Nicht freigeschaltet")
+        case .disconnected: String(localized: "Nicht verbunden")
+        case .connected(let last): last.map { String(localized: "Verbunden · abgeglichen \(ProfileText.stamp($0, now: .now))") } ?? String(localized: "Verbunden")
+        case .problem: String(localized: "Problem beim Abgleich")
         }
     }
 
@@ -226,7 +230,7 @@ struct SettingsSourcesPage: View {
                     Task { await hub.refresh() }
                 }
             } label: {
-                Label(hub.isSample ? "Echte Daten anzeigen" : "Jetzt aktualisieren",
+                Label(LocalizedStringKey(hub.isSample ? "Echte Daten anzeigen" : "Jetzt aktualisieren"),
                       systemImage: "arrow.triangle.2.circlepath")
             }
             .disabled(hub.isLoading)
@@ -321,6 +325,7 @@ struct SettingsCoachPage: View {
     @AppStorage(IllnessHintNotifier.enabledKey) private var illnessHint = true
     @State private var showsKey = false
     @State private var showsHevy = false
+    @State private var showsMemory = false
 
     @State private var voice: (name: String?, hint: String?) = (nil, nil)
     @State private var confirmsForget = false
@@ -358,6 +363,10 @@ struct SettingsCoachPage: View {
             .listRowBackground(Theme.card)
 
             Section {
+                Button { showsMemory = true } label: {
+                    SettingsRow(title: "Was der Coach über dich weiß", systemImage: "brain.head.profile")
+                }
+                .accessibilityIdentifier("settings.coach.memory")
                 Button(role: .destructive) { confirmsForget = true } label: {
                     SettingsRow(title: "Coach-Gedächtnis zurücksetzen", systemImage: "arrow.counterclockwise")
                 }
@@ -400,6 +409,7 @@ struct SettingsCoachPage: View {
         }
         .navigationDestination(isPresented: $showsKey) { CoachKeyView() }
         .navigationDestination(isPresented: $showsHevy) { HevyConnectView() }
+        .navigationDestination(isPresented: $showsMemory) { CoachMemoryView() }
         .navigationTitle(SettingsSection.coach.title)
         .navigationBarTitleDisplayMode(.inline)
     }

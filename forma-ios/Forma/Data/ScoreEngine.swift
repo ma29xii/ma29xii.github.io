@@ -70,7 +70,7 @@ enum ScoreEngine {
     /// Schlafbedarf: Grundbedarf + Belastung von heute + Abbau der Schuld. Nickerchen senken den Grundbedarf nicht
     /// (07-studien.md, K: Ein Nickerchen ersetzt keine Nacht), sie mindern die Schuld und damit den Zuschlag (`debtExtra`),
     /// und sie zählen als Gutschrift im Dauer-Anteil des Schlafwerts.
-    static func sleepNeed(strain: Int, debt: TimeInterval, base: TimeInterval = 7.75 * 3600) -> TimeInterval {
+    static func sleepNeed(strain: Int, debt: TimeInterval, base: TimeInterval = sleepDebtBase()) -> TimeInterval {
         base + Double(strain) * 18 + debtExtra(debt)
     }
 

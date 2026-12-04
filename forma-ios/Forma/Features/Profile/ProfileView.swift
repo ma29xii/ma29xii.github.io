@@ -77,6 +77,10 @@ struct ProfileView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
             }
             .task { notificationStatus = await CoachNotifier.authorizationStatus() }
+            // Direkt zu einer Seite (z. B. „Konto verbinden“ aus dem Coach): einmal übernehmen und verbrauchen.
+            .onAppear {
+                if let target = app.profileDestination { path = [target]; app.profileDestination = nil }
+            }
             .task(id: selectedPhoto) {
                 guard let photo = selectedPhoto else { return }
                 photoError = nil

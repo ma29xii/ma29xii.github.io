@@ -40,14 +40,14 @@ final class SleepDebtTests: XCTestCase {
         // Neun Nächte mit 1 h Defizit, die letzte mit 2 h Überschuss: Überschuss zählt halb (−1 h, Gewicht 1).
         let history = (1...9).map { night($0, hours: 6.75) } + [night(0, hours: 9.75)]
         let expected = (weight(10) - 1) * 3600 - 3600
-        XCTAssertEqual(ScoreEngine.sleepDebt(history: history), expected, accuracy: 1)
+        XCTAssertEqual(ScoreEngine.sleepDebt(history: history, base: need), expected, accuracy: 1)
         let rested = (0..<14).map { night(13 - $0, hours: 10) }
-        XCTAssertEqual(ScoreEngine.sleepDebt(history: rested), 0)
+        XCTAssertEqual(ScoreEngine.sleepDebt(history: rested, base: need), 0)
     }
 
     func testDebtIsCapped() {
         let awful = (0..<14).map { night(13 - $0, hours: 4) }
-        XCTAssertEqual(ScoreEngine.sleepDebt(history: awful), ScoreEngine.sleepDebtCap)
+        XCTAssertEqual(ScoreEngine.sleepDebt(history: awful, base: need), ScoreEngine.sleepDebtCap)
     }
 
     func testMissingNightsAreSkippedNotCountedAsZero() {
@@ -62,7 +62,7 @@ final class SleepDebtTests: XCTestCase {
     func testOnlyTheLastFourteenCalendarDaysCount() {
         let old = night(40, hours: 3)
         let recent = (0..<10).map { night(9 - $0, hours: 7.75) }
-        XCTAssertEqual(ScoreEngine.sleepDebt(history: [old] + recent), 0)
+        XCTAssertEqual(ScoreEngine.sleepDebt(history: [old] + recent, base: need), 0)
     }
 
     func testDashboardDayIncludesLastNight() {
@@ -86,14 +86,14 @@ final class SleepDebtTests: XCTestCase {
         XCTAssertEqual(ScoreEngine.napCredit(40 * 60), 20 * 60)
         XCTAssertEqual(ScoreEngine.napCredit(5 * 3600), 45 * 60)
         // Ein Nickerchen senkt den Nachtbedarf nicht (07-studien.md, K).
-        XCTAssertEqual(ScoreEngine.sleepNeed(strain: 0, debt: 0), need)
+        XCTAssertEqual(ScoreEngine.sleepNeed(strain: 0, debt: 0, base: need), need)
     }
 
     func testNapReducesDebtButAloneCreatesNoNight() {
         var history = (0..<10).map { night(9 - $0, hours: 6.75) }
-        let before = ScoreEngine.sleepDebt(history: history)
+        let before = ScoreEngine.sleepDebt(history: history, base: need)
         history[9].napSeconds = 60 * 60   // +30 min Gutschrift bei Gewicht 1
-        XCTAssertEqual(ScoreEngine.sleepDebt(history: history), before - 1800, accuracy: 1)
+        XCTAssertEqual(ScoreEngine.sleepDebt(history: history, base: need), before - 1800, accuracy: 1)
         var napOnly = DayMetrics(date: today)
         napOnly.napSeconds = 3600
         XCTAssertEqual(ScoreEngine.sleepNights([napOnly], days: 14).count, 0)

@@ -11,6 +11,8 @@ struct SleepPlanView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var editing: WakeSelection? = nil
     @State private var pendingReminder: Task<Void, Never>?
+    @State private var firstEvent: Date?
+    @State private var calendarAsk = CalendarBusy.canAsk
 
     init(store: UserDefaults) {
         _savedPlan = AppStorage(wrappedValue: Data(), SleepPlanner.storageKey, store: store)
@@ -89,6 +91,7 @@ struct SleepPlanView: View {
             InsightPage(title: "Schlafplan") {
                 SleepPlanSummary(title: "Nächste Nacht", window: next, calendar: calendar, wake: wake,
                                  badge: need.tier.badge)
+                wakeAdvice(next: next, now: context.date)
                 landingSection(bed: next?.bed)
                 SleepEveningSection(need: need, evening: evening(bed: next?.bed, now: context.date))
                 SleepComfortSection(window: next, need: need, age: hub.person.age(at: context.date))
@@ -111,6 +114,7 @@ struct SleepPlanView: View {
                 workdayPicker(workdays: plan.workdays)
             }
             .accessibilityIdentifier("sleepplan.view")
+            .task(id: next?.bed) { await loadFirstEvent(next: next) }
         }
         .sheet(item: $editing) { selection in
             SleepPlanWakeEditor(selection: selection, savedPlan: $savedPlan, fallback: fallback, sleepNeed: sleepNeed)
@@ -127,6 +131,33 @@ struct SleepPlanView: View {
                 await CoachNotifier.scheduleBedtimeReminder(hub)
             }
         }
+    }
+
+    /// Termin-Hinweis nur, wenn er etwas ändert; ohne Kalenderfreigabe ein Knopf als nächster Schritt (kein automatisches Nachfragen).
+    @ViewBuilder private func wakeAdvice(next: SleepPlanner.Window?, now: Date) -> some View {
+        if let next, let advice = WakeAdvisor.advise(plannedWake: next.wake, firstEvent: firstEvent, need: sleepNeed, now: now),
+           advice.verdict != .planFits {
+            WakeAdvisorCard(advice: advice)
+        } else if calendarAsk, !hub.isSample {
+            Button("Kalender einbeziehen") {
+                Task {
+                    _ = await CalendarBusy.requestAccess()
+                    calendarAsk = CalendarBusy.canAsk
+                    await loadFirstEvent(next: next)
+                }
+            }
+            .font(.formaCaptionStrong)
+            .foregroundStyle(Theme.sleep)
+            .frame(minHeight: 44, alignment: .leading)
+            .accessibilityHint("Zeigt, wann du für den ersten Termin wecken lassen solltest")
+            .accessibilityIdentifier("sleepplan.calendar")
+        }
+    }
+
+    /// Frühester Termin zwischen Bettzeit und Mittag nach dem Aufwachen (Termine davor liegen vor dem Schlaf).
+    private func loadFirstEvent(next: SleepPlanner.Window?) async {
+        guard !hub.isSample, let next else { firstEvent = nil; return }
+        firstEvent = CalendarBusy.firstEventStart(from: next.bed, until: next.wake.addingTimeInterval(14 * 3600))
     }
 
     /// Eigener Schlafbedarf in 15-Minuten-Schritten; "Automatisch" gibt ihn wieder frei.
